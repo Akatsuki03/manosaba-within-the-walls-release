@@ -978,11 +978,11 @@ export class DecisionStateStore {
   #latest(scope, excludeCurrent = false) {
     // A revoked source is valid historical evidence, unlike a missing/foreign
     // or forged reference. Validate that distinction before projecting prose.
-    const entries = (kind, archive = false) => `json((SELECT coalesce(json_group_array(json(entry)),'[]') FROM (
-      SELECT w.entry FROM working_entries w WHERE w.kind='${kind}' AND w.ordinal${archive ? '<' : '>='}1000
-        AND NOT EXISTS(SELECT 1 FROM blocked_entries b WHERE b.kind=w.kind AND b.ordinal=w.ordinal)
-        ${kind === 'relationships' ? "AND NOT EXISTS(SELECT 1 FROM blocked_targets t WHERE t.target=json_extract(w.entry,'$.targetHandle'))" : ''}
-      ORDER BY w.ordinal)))`;
+    // Aggregate the allowed entries once. Re-expanding the authorization CTEs
+    // for each JSON array can exhaust SQLite 3.54.1's CTE limit at prepare time.
+    const entries = ['goals', 'beliefs', 'relationships'].flatMap(kind => [false, true].map(archive =>
+      `json_group_array(json(w.entry) ORDER BY w.ordinal) FILTER (WHERE w.kind='${kind}' AND w.ordinal${archive ? '<' : '>='}1000)
+        AS ${archive ? 'archive_' : ''}${kind}`)).join(',\n        ');
     // Run, owner, narrative ancestry and original commit watermarks are SQL
     // predicates BEFORE state_json can enter JavaScript. No other payload read.
     const sql = `${AUTHORIZED}, latest_snapshot AS MATERIALIZED (
@@ -1025,19 +1025,32 @@ export class DecisionStateStore {
       JOIN blocked_entries b ON b.kind=w.kind AND b.ordinal=w.ordinal WHERE w.kind='relationships'
         AND NOT EXISTS(SELECT 1 FROM working_entries newer WHERE newer.kind='relationships'
           AND json_extract(newer.entry,'$.targetHandle')=json_extract(w.entry,'$.targetHandle') AND newer.ordinal>w.ordinal)
+    ), projection_flags AS MATERIALIZED (
+      SELECT count(*)>0 AS blocked,
+        count(*) FILTER (WHERE magic_blocked=1)>0 AS magic_blocked,
+        count(*) FILTER (WHERE kind='lifecycle')>0 AS lifecycle_blocked
+      FROM blocked_entries
+    ), retained_arrays AS MATERIALIZED (
+      SELECT ${entries}
+      FROM projection_flags f CROSS JOIN working_entries w
+      WHERE f.blocked AND w.kind<>'lifecycle'
+        AND NOT EXISTS(SELECT 1 FROM blocked_entries b WHERE b.kind=w.kind AND b.ordinal=w.ordinal)
+        AND (w.kind<>'relationships' OR NOT EXISTS(SELECT 1 FROM blocked_targets t WHERE t.target=json_extract(w.entry,'$.targetHandle')))
     ), projected_snapshot AS MATERIALIZED (
-      SELECT schema_version,state_json,CASE WHEN EXISTS(SELECT 1 FROM invalid_sources) THEN NULL
-        WHEN EXISTS(SELECT 1 FROM blocked_entries WHERE magic_blocked=1) THEN
+      SELECT schema_version,state_json,f.lifecycle_blocked,f.magic_blocked,
+        CASE WHEN EXISTS(SELECT 1 FROM invalid_sources) THEN NULL
+        WHEN f.magic_blocked THEN
           json_object('version',json_extract(state_json,'$.version'),
-            'goals',${entries('goals')},'beliefs',${entries('beliefs')},'relationships',${entries('relationships')})
-        WHEN EXISTS(SELECT 1 FROM blocked_entries) THEN
+            'goals',json(a.goals),'beliefs',json(a.beliefs),'relationships',json(a.relationships))
+        WHEN f.blocked THEN
           json_set(CASE WHEN json_type(state_json,'$.archive')='object' THEN
-            json_set(state_json,'$.archive.goals',${entries('goals', true)},
-              '$.archive.beliefs',${entries('beliefs', true)},'$.archive.relationships',${entries('relationships', true)}) ELSE state_json END,
-            '$.goals',${entries('goals')},'$.beliefs',${entries('beliefs')},'$.relationships',${entries('relationships')})
-        ELSE state_json END AS projected_json FROM latest_snapshot
-    ) SELECT schema_version,json_extract(state_json,'$.relationshipContextVersion') AS relationship_context_version,CASE WHEN EXISTS(SELECT 1 FROM blocked_entries WHERE kind='lifecycle')
-        AND NOT EXISTS(SELECT 1 FROM blocked_entries WHERE magic_blocked=1) THEN
+            json_set(state_json,'$.archive.goals',json(a.archive_goals),
+              '$.archive.beliefs',json(a.archive_beliefs),'$.archive.relationships',json(a.archive_relationships)) ELSE state_json END,
+            '$.goals',json(a.goals),'$.beliefs',json(a.beliefs),'$.relationships',json(a.relationships))
+        ELSE state_json END AS projected_json
+      FROM latest_snapshot CROSS JOIN projection_flags f CROSS JOIN retained_arrays a
+    ) SELECT schema_version,json_extract(state_json,'$.relationshipContextVersion') AS relationship_context_version,
+        CASE WHEN lifecycle_blocked AND NOT magic_blocked THEN
       json_set(projected_json,'$.lifecycle.events',json((SELECT coalesce(json_group_array(json(entry)),'[]') FROM (
         SELECT CASE WHEN EXISTS(SELECT 1 FROM blocked_entries b WHERE b.kind='lifecycle' AND b.ordinal=j.key) THEN
           json_object('kind','goal','id',json_extract(j.value,'$.id'),'status',json_extract(j.value,'$.status'),

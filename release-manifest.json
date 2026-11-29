@@ -32,7 +32,7 @@
     "development scripts"
   ],
   "rights": "Local packaging only, not a redistribution license. Verify rights for game artwork, character card, music and fonts before sharing. See README.md, data/ost-catalog.json, release-manifest.json vendorSources, the character manifest and public/assets/execution/provenance.json.",
-  "productVersion": "0.1.1-hotfix2",
+  "productVersion": "0.1.1-hotfix3",
   "fileCount": 508,
   "files": [
     {
@@ -78,7 +78,7 @@
     {
       "path": "package.json",
       "bytes": 216,
-      "sha256": "74ba731a7af482f32ac5dd949139125cb1eeb69de92d6fbedce7c655782b4240",
+      "sha256": "ff694fbc9edad62cdd3ec9b1aab2b989ee3de8e4efd7c35f49b37456f520629e",
       "generated": true
     },
     {
@@ -2013,8 +2013,8 @@
     },
     {
       "path": "src/cognition/decision-state.mjs",
-      "bytes": 99090,
-      "sha256": "34bc1958216ad4a6cb75d8b7712a20d1f404392b92bb18257942fe573bdb3955"
+      "bytes": 99614,
+      "sha256": "594e81ec2ccd29bfe2ae04d68d6ee5b6bd5da1908bef5809842637a7fa34fc9a"
     },
     {
       "path": "src/cognition/dialogue-context-policy.mjs",
@@ -2577,5 +2577,5 @@
       "sha256": "1c93519bd41a9755dc2dd6fde47b7f9f60d48e1bb1965ed6cf4a09364006601a"
     }
   ],
-  "createdAt": "2026-11-28T18:28:06.027Z"
+  "createdAt": "2026-11-29T16:47:27.746Z"
 }
