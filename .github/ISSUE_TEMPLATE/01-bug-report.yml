@@ -1,0 +1,39 @@
+name: Bug 反馈
+description: 报告游戏报错、卡住或与预期不符的行为。
+title: '[Bug] '
+labels: ['bug']
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: 你做了什么？
+      description: 写下最短复现步骤；如与剧情有关，可注明角色、场景、是新局还是旧档。
+      placeholder: |
+        1. 进入……
+        2. 点击或输入……
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际发生了什么？
+      description: 请写下看到的异常；如果有报错，附上报错文字和日志编号。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 你预期会发生什么？
+  - type: input
+    id: environment
+    attributes:
+      label: 游戏版本和运行环境
+      description: 可填写游戏版本、操作系统、浏览器，以及问题发生时间。
+      placeholder: 0.1.0 / Windows 11 / Edge / 11 月 29 日 21:40（UTC+8）
+  - type: textarea
+    id: attachments
+    attributes:
+      label: 反馈日志或截图（选填）
+      description: |
+        可在游戏目录双击「提取反馈日志.cmd」，查看生成的 TXT 后把它拖到这里，无需开启 Debug。若启动失败，可直接附启动器报错或截图。
+        Issue 是公开的。请先移除 API Key、令牌、个人路径和私人对话；请勿上传完整存档或原始 Debug 日志。

@@ -1,0 +1,24 @@
+name: 功能建议
+description: 提出新的玩法、界面或体验改进建议。
+title: '[建议] '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 在什么场景下遇到了什么不便？
+      description: 描述你当时想做的事，以及现在的流程哪里不顺手。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你希望怎么改？
+      description: 描述理想的体验或结果；不必给出具体实现。
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充说明（选填）
+      description: 可附相关 Issue、参考截图，或说明目前的替代用法。
