@@ -35,12 +35,16 @@ export function mountPhoneBallot({ document, getView, isBusy = () => false, isSu
   const button = document.getElementById('phone-ballot-confirm');
   const selectedNode = document.getElementById('phone-ballot-selected');
   let scopeKey;
+  let paintedKey;
+  const inputs = [];
   let selectedCommand;
   let awaiting = false;
 
   function clear() {
     selectedCommand = undefined;
     awaiting = false;
+    paintedKey = undefined;
+    inputs.length = 0;
     if (choicesRoot) choicesRoot.replaceChildren();
     if (selectedNode) selectedNode.textContent = '';
     setStatus(status, '');
@@ -49,6 +53,17 @@ export function mountPhoneBallot({ document, getView, isBusy = () => false, isSu
 
   function paintChoices(choices, busy) {
     if (!choicesRoot) return;
+    // A same-scope refresh must not remove the label under a finger or
+    // discard keyboard focus. Only a change to the offered ballot replaces it.
+    if (paintedKey === scopeKey) {
+      for (const input of inputs) {
+        input.checked = selectedCommand === input.value;
+        input.disabled = busy;
+      }
+      return;
+    }
+    const ownKey = paintedKey = scopeKey;
+    inputs.length = 0;
     choicesRoot.replaceChildren();
     for (const choice of choices) {
       const label = document.createElement('label');
@@ -61,7 +76,7 @@ export function mountPhoneBallot({ document, getView, isBusy = () => false, isSu
       input.checked = selectedCommand === choice.command;
       input.disabled = busy;
       input.addEventListener('change', () => {
-        if (!input.checked) return;
+        if (!input.checked || ownKey !== scopeKey || !inputs.includes(input)) return;
         if (isBusy() === true) { sync(getView()); return; }
         const current = getView();
         if (scopeKey !== phoneBallotScope(current, isSupported)
@@ -77,6 +92,7 @@ export function mountPhoneBallot({ document, getView, isBusy = () => false, isSu
       text.textContent = choice.label;
       label.append(input, text);
       choicesRoot.append(label);
+      inputs.push(input);
     }
   }
 

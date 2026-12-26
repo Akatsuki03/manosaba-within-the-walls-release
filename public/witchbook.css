@@ -832,31 +832,152 @@
 #witchbook-dialog #wb-present-submit { background: #713547; color: #f8e9d3; }
 #witchbook-dialog .wb-confirm-actions button:disabled { opacity: .5; cursor: not-allowed; }
 #witchbook-dialog button:focus-visible { outline: 2px solid #86394e; outline-offset: -3px; }
-@media (max-width: 700px) and (orientation: portrait) {
-  #witchbook-dialog { width: 100vw; height: 100dvh; }
-  #witchbook-dialog .wb-stage { overflow-y: auto; }
-  #witchbook-dialog .wb-title { width: 32%; }
-  #witchbook-dialog .wb-close { width: 19%; height: 11%; }
-  #witchbook-dialog .wb-tabs { top: 10%; width: 23%; }
-  #witchbook-dialog .wb-left-area { left: 4%; top: 7%; width: 72%; height: 34%; }
-  #witchbook-dialog .wb-photo-frame { width: 61%; height: 88%; }
-  #witchbook-dialog .wb-present-button { width: 58%; height: 18%; margin-top: -6%; }
-  #witchbook-dialog .wb-right-area { left: 6%; top: 43%; width: 86%; height: 25%; }
-  #witchbook-dialog .wb-subject-panel { height: 26%; }
-  #witchbook-dialog .wb-subject-label .first-char { font-size: 7cqw; }
-  #witchbook-dialog .wb-subject-label .rest-chars { font-size: 5cqw; }
-  #witchbook-dialog .wb-description-scroll { max-height: 69%; margin-top: 2%; }
-  #witchbook-dialog .wb-description-text, #witchbook-dialog .wb-rules-body,
-  #witchbook-dialog .wb-rules-body p, #witchbook-dialog .wb-notes-body p { font-size: 14px; }
-  #witchbook-dialog .wb-trial-source { top: 69%; left: 6%; width: 86%; max-height: 15%; padding: 8px; }
-  #witchbook-dialog .wb-item-area { height: 15%; }
-  #witchbook-dialog #wb-items { left: 5%; right: 5%; bottom: 18%; height: 65%; }
-  #witchbook-dialog .wb-item { flex-basis: 23cqw; width: 23cqw; }
-  #witchbook-dialog .wb-item-icon { width: 22cqw; }
-  #witchbook-dialog .wb-item-badge { font-size: 11px; }
-  #witchbook-dialog .wb-rules-left, #witchbook-dialog .wb-notes-left { left: 3%; top: 10%; width: 72%; height: 25%; }
-  #witchbook-dialog .wb-rules-right-container { left: 7%; top: 40%; width: 83%; height: 27%; }
-  #witchbook-dialog [data-has-source="true"] [data-book-panel="records"] .wb-rules-right-container { height: 27%; }
+#witchbook-dialog .wb-map-zoom { display: none; }
+@media (max-width: 720px), (max-width: 1024px) and (max-height: 540px), (max-width: 1280px) and (pointer: coarse) {
+  #witchbook-dialog {
+    width: min(100vw, var(--pane-width, 100vw));
+    height: min(100dvh, var(--pane-height, 100dvh));
+  }
+  #witchbook-dialog .wb-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    gap: 8px;
+    box-sizing: border-box;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  #witchbook-dialog .wb-background { object-fit: cover; }
+  #witchbook-dialog .wb-title {
+    position: relative; grid-area: 1 / 1; align-self: center; width: min(100%, 116px);
+    height: 44px; object-fit: contain; object-position: left center;
+  }
+  #witchbook-dialog .wb-close {
+    position: relative; grid-area: 1 / 2; width: 56px; height: 44px;
+  }
+  #witchbook-dialog .wb-tabs {
+    position: relative; inset: auto; grid-area: 2 / 1 / auto / -1;
+    display: grid; grid-template-columns: repeat(5, minmax(44px, 1fr)); width: 100%; gap: 4px;
+  }
+  #witchbook-dialog .wb-tabs button,
+  #witchbook-dialog .wb-tabs button:is(:hover, :focus-visible, [aria-selected="true"]) {
+    height: 44px; aspect-ratio: auto; margin: 0; transform: none;
+  }
+  #witchbook-dialog .wb-tabs button[aria-selected="true"] {
+    outline: 2px solid #f5d597; outline-offset: -3px;
+  }
+  #witchbook-dialog .wb-tab-label {
+    left: 50%; width: 80%; height: 22px; object-fit: contain; transform: translate(-50%, -50%);
+  }
+
+  /* Content gets the remaining viewport. All long text and avatar actions share
+     the page scroller; navigation never scrolls out of reach. */
+  #witchbook-dialog .wb-page {
+    position: relative; inset: auto; grid-area: 3 / 1 / auto / -1;
+    display: block; min-width: 0; min-height: 0; width: auto; height: auto;
+    padding: 12px; overflow: auto; overscroll-behavior: contain;
+    background: #ead8c1f5; color: #302423; overflow-wrap: anywhere;
+  }
+  #witchbook-dialog .wb-rules-container { background: #34262bf5; color: #fff; }
+  #witchbook-dialog [data-book-panel="people"],
+  #witchbook-dialog [data-book-panel="evidence"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr));
+    align-content: start; align-items: start; gap: 8px 16px;
+  }
+  #witchbook-dialog .wb-left-area,
+  #witchbook-dialog .wb-right-area,
+  #witchbook-dialog .wb-rules-left,
+  #witchbook-dialog .wb-notes-left,
+  #witchbook-dialog .wb-rules-right-container,
+  #witchbook-dialog [data-has-source="true"] [data-book-panel="records"] .wb-rules-right-container {
+    position: relative; inset: auto; width: auto; height: auto; min-width: 0;
+  }
+  #witchbook-dialog .wb-rules-right-container { padding: 0; overflow: visible; }
+  #witchbook-dialog .wb-photo-frame { width: min(100%, 140px); height: auto; aspect-ratio: 814 / 857; }
+  #witchbook-dialog .wb-photo-frame.profiles { transform: none; }
+  #witchbook-dialog .wb-person-name-plate {
+    left: 50%; bottom: 0; width: max(100%, 156px); height: auto; min-height: 34px;
+    padding: 6px 12px; box-sizing: border-box; transform: translateX(-50%);
+  }
+  #witchbook-dialog .wb-author-label { inset: auto; display: block; white-space: normal; }
+  #witchbook-dialog .wb-author-label :is(.first-initial, .second-initial) { font-size: 20px; }
+  #witchbook-dialog .wb-author-label .name-body { font-size: 16px; }
+  #witchbook-dialog .wb-subject-panel { height: auto; min-height: 44px; }
+  #witchbook-dialog .wb-subject-base { position: absolute; inset: 0; width: 100%; }
+  #witchbook-dialog .wb-subject-label { position: relative; inset: auto; display: block; padding: 8px 20px; }
+  #witchbook-dialog .wb-subject-label .first-char { font-size: 24px; }
+  #witchbook-dialog .wb-subject-label .rest-chars { font-size: 18px; }
+  #witchbook-dialog .wb-present-button { margin: 0; width: 116px; min-height: 44px; }
+  #witchbook-dialog .wb-btn-label { height: 44px; }
+  #witchbook-dialog .wb-description-scroll { width: auto; max-height: none; padding: 0; overflow: visible; }
+  #witchbook-dialog .wb-rules-title-area { width: 100%; height: auto; }
+  #witchbook-dialog .wb-rules-main-title { position: static; font-size: 24px; }
+  #witchbook-dialog .wb-rules-title-bg, #witchbook-dialog .wb-rules-num { display: none; }
+  #witchbook-dialog .wb-notes-title { font-size: 24px; }
+  #witchbook-dialog .wb-rules-subtitle, #witchbook-dialog .wb-notes-title { margin: 0 0 8px; }
+  #witchbook-dialog .wb-timetable { grid-template-columns: minmax(0, 1fr); }
+  #witchbook-dialog .wb-avatar-editor { width: 100%; padding: 8px; }
+  #witchbook-dialog .wb-avatar-editor .avatar-editor-heading > img { width: 44px; height: 44px; }
+  #witchbook-dialog .wb-description-text,
+  #witchbook-dialog .wb-rules-body, #witchbook-dialog .wb-rules-body p,
+  #witchbook-dialog .wb-rules-subtitle, #witchbook-dialog .wb-notes-body p,
+  #witchbook-dialog .wb-map-caption p, #witchbook-dialog .wb-map-zoom,
+  #witchbook-dialog .wb-avatar-editor :is(h3, p, button, input),
+  #witchbook-dialog :is(.testimony-reference, .testimony-action-description, .testimony-action-title),
+  #witchbook-dialog :is(#wb-confirm-copy, #wb-present-message, .wb-confirm-actions button) {
+    font-size: max(16px, 1rem);
+  }
+
+  #witchbook-dialog .wb-map-caption { position: relative; inset: auto; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 8px; }
+  #witchbook-dialog .wb-map-wrapper { width: 100%; height: auto; overflow-x: auto; }
+  #witchbook-dialog .wb-map-layout { height: auto; }
+  #witchbook-dialog .wb-map-wrapper[data-zoom="true"] .wb-map-layout { width: max(680px, 130%); max-width: none; }
+  #witchbook-dialog .wb-map-zoom { display: inline-block; }
+
+  #witchbook-dialog .wb-item-area {
+    position: relative; grid-area: 5 / 1 / auto / -1; width: auto; height: auto;
+    background: #281f26;
+  }
+  #witchbook-dialog #wb-items {
+    position: relative; inset: auto; height: auto; min-height: 44px; padding: 4px;
+    gap: 8px; align-items: stretch; scrollbar-width: thin; scrollbar-color: #b99478 #372532;
+  }
+  #witchbook-dialog #wb-items::-webkit-scrollbar { display: block; height: 5px; }
+  #witchbook-dialog .wb-item {
+    flex: 0 0 82px; width: 82px; min-height: 44px; height: auto; background: #4b3540;
+  }
+  #witchbook-dialog .wb-item[aria-label="空条目"] { display: none; }
+  #witchbook-dialog .wb-item[aria-pressed="true"] { outline: 2px solid #f5d597; outline-offset: -2px; }
+  #witchbook-dialog .wb-item.no-bg { flex-basis: 94px; width: 94px; flex-direction: column; padding: 4px; }
+  #witchbook-dialog :is(.wb-item-icon, .wb-item-initial) { width: 36px; height: 28px; font-size: 16px; }
+  #witchbook-dialog .wb-item-badge {
+    position: static; font-size: 14px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  }
+  #witchbook-dialog .wb-slot-text {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+    font-size: 16px; line-height: 1.2; margin: 6px 4px; overflow-wrap: anywhere; min-width: 0;
+  }
+
+  #witchbook-dialog .wb-trial-source {
+    position: relative; inset: auto; grid-area: 4 / 1 / auto / -1; width: auto; max-height: 24dvh;
+    padding: 4px 8px; overscroll-behavior: contain;
+  }
+  #witchbook-dialog .testimony-reference summary { min-height: 44px; align-content: center; }
+  #witchbook-dialog .wb-present-confirm {
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    overflow: auto; place-items: safe center;
+  }
+  #witchbook-dialog .wb-confirm-card { box-sizing: border-box; width: min(100%, 520px); padding: 12px; }
+  #witchbook-dialog .wb-confirm-actions { flex-wrap: wrap; }
+  #witchbook-dialog .wb-confirm-actions button { flex-basis: 120px; }
+  #witchbook-dialog :is(.wb-map-zoom, .wb-avatar-editor button, .wb-confirm-actions button, button.testimony-action, button.testimony-target) {
+    min-width: 44px; min-height: 44px;
+  }
+  #witchbook-dialog .wb-map-zoom { padding: 4px 10px; border: 1px solid #8b6955; background: #4b3540; color: #f4ebe6; }
+  #witchbook-dialog .wb-map-zoom[aria-pressed="true"] { outline: 2px solid #f5d597; outline-offset: -3px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

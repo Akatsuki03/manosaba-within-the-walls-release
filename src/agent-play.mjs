@@ -1,3 +1,4 @@
+import { EVENT_DIRECTOR_RUNTIME_REVISION } from './director/director-event-runtime.mjs';
 import { INTENT_RUNTIME_REVISION, CASE_BOUNDARY_RUNTIME_REVISION, hasIntentRuntime, hasSoftRuntime, hasIntentAdmissionRuntime } from './content/relationship-context-policy.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { runtimeCapabilityId } from './content/runtime-capabilities.mjs';
@@ -73,7 +74,9 @@ export const supportsAuthoredMagicRoot = (creation, revision) => creation?.versi
   && !creation.scenarioId && !creation.storyArcId && hasIntentAdmissionRuntime(revision) && Boolean(authoredMagicText(creation));
 
 export function initialAgentState(creationInput, { formatVersion = AGENT_PLAY_VERSION, runtimeRevisionId, customAbilitySetup,
-  rootCaseOptionsVersion, storyLifeVersion, authoredMagicVersion } = {}) {
+  rootCaseOptionsVersion, storyLifeVersion, authoredMagicVersion, playerInputVersion } = {}) {
+  if (playerInputVersion !== undefined && (playerInputVersion !== 2 || runtimeRevisionId !== EVENT_DIRECTOR_RUNTIME_REVISION
+    || creationInput?.version !== 2 || creationInput.scenarioId || creationInput.storyArcId)) fail();
   if (!SUPPORTED_PLAY_VERSIONS.has(formatVersion)) fail();
   if (rootCaseOptionsVersion !== undefined && rootCaseOptionsVersion !== 1) fail();
   const runtime = runtimeRevisionId === undefined ? undefined : runtimeRevisionById(runtimeRevisionId);
@@ -86,6 +89,7 @@ export function initialAgentState(creationInput, { formatVersion = AGENT_PLAY_VE
     agentScenarioHash: runtime?.scenarioHash ?? AGENT_SCENARIO_HASH, agentDoorOpen: false, agentActions: [],
     ...(runtime ? { agentRuntimeRevision: runtime.id } : {}),
     ...(storyLifeVersion === 1 ? { storyLifeVersion: 1 } : {}),
+    ...(playerInputVersion === 2 ? { playerInputVersion } : {}),
     ...(authoredMagicVersion === 1 ? { authoredMagicVersion: 1 } : {}) };
   if (authoredMagicVersion !== undefined && (authoredMagicVersion !== 1 || formatVersion !== AGENT_PLAY_VERSION
     || customAbilitySetup !== undefined || creationInput === undefined)) fail();
@@ -870,6 +874,8 @@ export function validateAgentStateEnvelope(state) {
   }
   let runtime;
   try { runtime = runtimeRevisionForState(state); } catch { fail(); }
+  if (Object.hasOwn(state, 'playerInputVersion') && (state.playerInputVersion !== 2
+    || runtime.id !== EVENT_DIRECTOR_RUNTIME_REVISION || state.creation?.version !== 2 || state.creation.scenarioId || state.creation.storyArcId)) fail();
   if (Object.hasOwn(state, 'authoredMagicVersion') && (state.authoredMagicVersion !== 1
     || state.agentFormatVersion !== AGENT_PLAY_VERSION || state.customAbilitySetup || !supportsAuthoredMagicRoot(state.creation, runtime))) fail();
   if (!SUPPORTED_PLAY_VERSIONS.has(state.agentFormatVersion) || state.agentScenarioHash !== runtime.scenarioHash
@@ -880,6 +886,7 @@ export function validateAgentState(state) {
   validateAgentStateEnvelope(state);
   const expected = initialAgentState(state.creation, { formatVersion: state.agentFormatVersion, runtimeRevisionId: state.agentRuntimeRevision,
     ...(hasSoftRuntime(state) && state.storyLifeVersion === 1 ? { storyLifeVersion: 1 } : {}),
+    ...(state.playerInputVersion === 2 ? { playerInputVersion: 2 } : {}),
     ...(state.authoredMagicVersion === 1 ? { authoredMagicVersion: 1 } : {}),
     ...(rootCaseOptionsAtRoot(state) ? { rootCaseOptionsVersion: 1 } : {}),
     ...(state.customAbilitySetup ? { customAbilitySetup: state.customAbilitySetup } : {}) });

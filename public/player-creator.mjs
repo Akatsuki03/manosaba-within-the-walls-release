@@ -79,6 +79,38 @@ export function mountPlayerCreator({ request, getAvatar = () => null, setAvatar 
   const root = $('player-creator');
   const dialog = $('new-game-dialog');
   if (!root || !dialog || typeof request !== 'function') throw problem('角色创建界面或请求接口尚未就绪。');
+  const browser = doc.defaultView;
+  const viewport = browser?.visualViewport;
+  const compact = browser?.matchMedia('(max-width: 720px), (max-width: 1024px) and (max-height: 540px), (max-width: 1280px) and (pointer: coarse)');
+  function fitCreatorViewport() {
+    if (!dialog.open) return;
+    if (!compact?.matches || !viewport || viewport.scale !== 1 || viewport.height >= browser.innerHeight) {
+      dialog.style.removeProperty('--pc-view-top');
+      dialog.style.removeProperty('--pc-view-height');
+      return;
+    }
+    dialog.style.setProperty('--pc-view-top', `${viewport.offsetTop}px`);
+    dialog.style.setProperty('--pc-view-height', `${viewport.height}px`);
+    const active = doc.activeElement;
+    if (!active?.matches('textarea, select, input:is([type=text], [type=number])') || !dialog.contains(active)) return;
+    const field = active.getBoundingClientRect();
+    const footer = dialog.querySelector('.dialog-actions');
+    const bounds = dialog.getBoundingClientRect();
+    const bottom = Math.min(bounds.bottom, footer?.getBoundingClientRect().top ?? bounds.bottom);
+    if (field.top < bounds.top || field.bottom > bottom) {
+      active.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }
+  if (viewport) {
+    viewport.addEventListener('resize', fitCreatorViewport);
+    viewport.addEventListener('scroll', fitCreatorViewport);
+    compact?.addEventListener('change', fitCreatorViewport);
+    dialog.addEventListener('focusin', fitCreatorViewport);
+    dialog.addEventListener('close', () => {
+      dialog.style.removeProperty('--pc-view-top');
+      dialog.style.removeProperty('--pc-view-height');
+    });
+  }
   const defaults = defaultCharacter();
   let catalog;
   let presetsLoaded = false;

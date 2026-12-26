@@ -19,7 +19,7 @@ import { validateSystemSeal } from '../cognition/dialogue-context-policy.mjs';
 import { decisionStateDiagnostic } from '../cognition/decision-state.mjs';
 import { analyzeNarrativeStyle, sceneStyleIssues, ordinaryNarrationEditorialIssue } from './narrative-style.mjs';
 import { HOST_SCENE_HANDOFF, hostSceneDocument, sceneParagraphFeedback, sceneRoundFeedback } from '../scenes/scene-document.mjs';
-import { focusedRoundProsePacket, roundProseEditorialIssue, ordinaryRoundProseMode } from '../scenes/scene-event-policy.mjs';
+import { focusedRoundProsePacket, roundProseEditorialIssue, ordinaryRoundProseMode, anchoredRoundDraftPacket } from '../scenes/scene-event-policy.mjs';
 const NOVEL_PARAGRAPH_REPAIR_MS = 24_000;
 
 const MESSAGES = Object.freeze({
@@ -467,9 +467,11 @@ export class LlmTurnRunner {
         const mode = ordinaryRoundProseMode(task.packet);
         const editorialIssue = document => mode !== undefined && (ordinaryNarrationEditorialIssue(document, task.packet.data)
           || roundProseEditorialIssue(document, task.packet.data));
-        const editorial = Boolean(editorialIssue(original));
         const shortOfTarget = document => mode !== 'sparse' && feedback(document, task.packet.data.events);
-        if (editorial || shortOfTarget(original)) {
+        const originalShort = Boolean(shortOfTarget(original));
+        const anchored = originalShort && anchoredRoundDraftPacket(task.packet);
+        const editorial = !anchored && Boolean(editorialIssue(original));
+        if (editorial || originalShort) {
           // An invalid first draft belongs to normal slot retry, not the
           // optional length repair or its fallback path.
           this.#engine.prevalidateAgentSceneCandidate(jobId, output, leaseToken);
@@ -489,7 +491,7 @@ export class LlmTurnRunner {
               validating = true;
               const validated = validateNarrativeOutput(task.packet, candidate, task.scope);
               const validTail = !focused || (validated.stopReason === original.stopReason
-                && (editorial || validated.blocks.slice(0, task.packet.data.events.length).every(block => block.type === 'event'))
+                && (editorial || anchored || validated.blocks.slice(0, task.packet.data.events.length).every(block => block.type === 'event'))
                 && !roundProseEditorialIssue(validated, task.packet.data));
               // Cleaning an already-short rich draft need not preserve its
               // filler. An independently qualifying rich draft must stay so.
@@ -534,7 +536,7 @@ export class LlmTurnRunner {
   }
 
   async #runTask(task, attempt, jobId, leaseToken, retries) {
-    if (isHostBoundTask(task.packet)) {
+    if (task.hostResult !== undefined || isHostBoundTask(task.packet)) {
       if (task.failure) throw task.failure;
       this.#check(attempt);
       try {
@@ -686,7 +688,9 @@ export class LlmTurnRunner {
         || typeof prepared.leaseToken !== 'string' || !prepared.leaseToken) throw new LlmTurnError();
     } catch (error) {
       const code = ownCode(error);
-      if (prepareMethod === 'prepareAgentTurn' && code === 'INVALID_SCENE_RECOVERY') throw error;
+      if (prepareMethod === 'prepareAgentTurn' && (code === 'INVALID_SCENE_RECOVERY'
+        || (input?.version === 2 && ['INVALID_PLAYER_INPUT', 'INVALID_REQUEST_ID', 'INVALID_GENERATION', 'INVALID_REVISION',
+          'STALE_GENERATION', 'STALE_REVISION', 'IDEMPOTENCY_CONFLICT', 'INVALID_NEW_ATTEMPT'].includes(code)))) throw error;
       if (prepareMethod === 'prepareAgentTurn' && input?.newAttemptOf !== undefined
         && ['INVALID_NEW_ATTEMPT', 'INVALID_REQUEST_ID', 'INVALID_TEXT', 'INVALID_GENERATION', 'INVALID_REVISION',
           'IDEMPOTENCY_CONFLICT', 'STALE_GENERATION', 'STALE_REVISION', 'STALE_AGENT_TURN', 'LLM_REQUIRED'].includes(code))
@@ -833,6 +837,17 @@ export class LlmTurnRunner {
         const persisted = prepared.persistentExecution;
         if (persisted.count) { attempt.jobStartedAt = attempt.startedAt = persisted.firstStartedAt; attempt.deadline = persisted.hardDeadline; }
       }
+      if (prepared.expiredOrdinaryResume === true) {
+        this.#check(attempt, false);
+        // A cold resume can close a proven Host prefix without opening any
+        // model lane. The engine independently verifies the durable clock.
+        stage = 'commit';
+        const receipt = this.#engine.completeExpiredOrdinaryScene(jobId, leaseToken);
+        if (receipt !== undefined) return receiptCopy(receipt);
+        stage = 'context';
+        this.#checkJobDeadline(attempt);
+        throw new LlmTurnError('AGENT_TIMEOUT');
+      }
       const retries = attempt.softExecution ? Math.min(1, this.#resolveRetryCount()) : this.#resolveRetryCount();
       // Intent + performance + three NPC beats + composition + repair + empty
       // completion fit eight stages; the pinned director adds at most one.
@@ -871,8 +886,10 @@ export class LlmTurnRunner {
             const hostTask = isHostBoundTask(task.packet);
             if ((directorEvent || foundationTask || hostTask) && typeof this.#engine.assertAgentTask !== 'function') throw new LlmTurnError();
             if ((directorEvent || foundationTask || hostTask || task.packet?.data?.ballotInstrumentVersion === 1 || task.packet?.data?.materialProseVersion === 2 || task.packet?.data?.physicalFactsVersion === 2)
-              && typeof this.#engine.assertAgentTask === 'function')
-              this.#engine.assertAgentTask(jobId, task.id, leaseToken, task.packet);
+              && typeof this.#engine.assertAgentTask === 'function') {
+              const bound = this.#engine.assertAgentTask(jobId, task.id, leaseToken, task.packet);
+              if (bound?.playerInputVersion === 2) return { ...task, hostResult: bound.output };
+            }
             if (hostTask) return { ...task, hostResult: isHostBoundInitialIntent(task.packet)
               ? hostBoundInitialIntent(task.packet) : hostBoundPerformance(task.packet, task.id) };
             const adapter = this.#getAdapter(task.role, task.scope.actorId, { behaviorPrompt: task.behaviorPrompt,
@@ -893,6 +910,18 @@ export class LlmTurnRunner {
         this.#check(attempt);
         if (preferred) {
           const { failure, index } = preferred;
+          const reason = llmTurnFailure(failure);
+          if (attempt.ordinaryAdmission && attempt.novelScene && selected[index].id === 'scene'
+            && reason?.stage === 'validation' && reason.phase === 'proposal' && reason.code === 'ERR_MODEL_RESPONSE'
+            && reason.issue === 'material-speech-residue' && reason.attempt === 2 && reason.retryLimit === 1
+            && typeof this.#engine.completeRejectedOrdinaryScene === 'function') {
+            stage = 'commit';
+            // Neither rejected draft nor any replacement is saved as a model
+            // result. The Host proves both attempts and the full sealed prefix.
+            const receipt = this.#engine.completeRejectedOrdinaryScene(jobId, leaseToken);
+            if (receipt !== undefined) return receiptCopy(receipt);
+            stage = 'model';
+          }
           // Only the final failed soft slot blocks the next Host continuation.
           throw selected[index].id === SOFT_SLOT ? locateFailure(failure, stage, { hostContinuationNotRun: true }) : failure;
         }

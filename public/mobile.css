@@ -1,0 +1,162 @@
+/* Linked only on touch layouts. Preserve the desktop composition in style.css. */
+:root {
+  --pane-width: 100vw; --pane-height: 100dvh;
+  --edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --top: env(safe-area-inset-top, 0px); --bottom: max(8px, env(safe-area-inset-bottom));
+  --tap: 44px; --ink: #eadbc3;
+  scroll-padding-block: var(--top) calc(var(--bottom) + var(--ime-inset, 0px));
+}
+/* Still_001_001: the point between the eyes is (27%,56%). CSS positions
+   are offsets into the *unused* space; add 21vw to land near 48vw. */
+#title-screen {
+  background-size: 100% 100%, auto 119%;
+  background-position: center, calc(27% + 21vw) 94%;
+  background-repeat: no-repeat;
+}
+.title-lockup { top: max(calc(var(--top) + 14px), 4dvh); right: 50%; transform: translateX(50%); width: min(81vw, 43dvh); }
+.title-product-version { inset-inline-start: var(--edge); }
+.title-menu {
+  inset: auto var(--edge) max(3.8dvh, var(--bottom)); justify-content: center; align-items: center;
+  display: flex; flex-wrap: wrap; gap: 2px 1vw;
+  --title-button-width: min(30vw, 17dvh);
+}
+.title-menu .title-button { min-width: 44px; min-height: var(--tap); margin: 0; }
+.title-menu .title-button + .title-button, .title-menu .title-button:nth-child(n+4) { margin: 0; }
+.title-menu .title-button.raised { transform: none; }
+#title-message { bottom: var(--bottom); }
+@media (min-aspect-ratio: 1/1) {
+  #title-screen { background-size: 100% 100%, max(114vw, 222dvh) auto; background-position: center, 21% 80%; }
+  .title-lockup { right: max(4vw, var(--edge)); top: max(4dvh, var(--top)); transform: none; width: min(44vw, 80dvh); }
+  .title-menu { --title-button-width: min(17.2vw, 28dvh); bottom: max(3dvh, var(--bottom)); }
+}
+@media (min-aspect-ratio: 5/2) { #title-screen { background-position: center, 22% 68%; } }
+
+body:not(.at-title) { height: auto; min-height: 100dvh; overflow: auto; padding-bottom: calc(var(--ime-inset, 0px) + var(--bottom)); }
+#game-screen { display: flex; flex: 1 0 auto; min-width: 0; overflow: visible; }
+#game-screen:is([data-trial-active], [id]) > header {
+  min-height: 0; height: auto; gap: 8px; padding: calc(3px + var(--top)) var(--edge) 3px; justify-content: space-between;
+}
+#game-screen .chapter-label, #game-screen .brand { display: none; }
+#game-screen .game-menu { display: flex; width: 100%; gap: 8px; justify-content: space-evenly; min-width: 0; }
+#game-screen[id] .game-menu .menu-art-btn { width: clamp(44px, calc((100vw - 64px) / 5), 64px); min-height: var(--tap); height: auto; aspect-ratio: 1.08; }
+#game-screen[id] > main {
+  display: grid; flex: auto; grid-template-columns: 54px minmax(0, 1fr) auto; grid-template-rows: auto auto auto auto auto;
+  gap: 8px; overflow: visible; padding: 6px var(--edge) 10px; min-width: 0; align-items: start; align-content: start;
+}
+#game-screen[id] .game-utilities { display: block; grid-column: 1; grid-row: 1; }
+#game-screen[id] .witchbook-open { position: static; display: block; width: 54px; height: 46px; }
+#game-screen[id] main > aside { display: contents; }
+#game-screen[id] .agent-status { grid-column: 2 / 4; grid-row: 1; max-width: none; min-width: 0; align-self: center; margin: 0; }
+#game-screen[id] .agent-status summary { min-height: var(--tap); }
+#game-screen[id] .agent-status-details { max-height: 52dvh; overflow: auto; }
+#game-screen[id] main > aside:has(.trial-timer:not([hidden])) .agent-status { grid-column: 2; grid-row: 1; }
+#game-screen[id] .trial-timer { grid-column: 3; grid-row: 1; width: min(35vw, 180px); margin: 0; }
+#game-screen[id] .trial-timer-digits { font-size: clamp(18px, 5vw, 25px); }
+#game-screen[id] .developer-panel { grid-column: 1 / -1; grid-row: 2; max-height: 46dvh; overflow: auto; }
+#game-screen[id] > main .story {
+  grid-column: 1 / -1; grid-row: 3; min-width: 0; min-height: 0; height: auto; gap: 6px; overflow: visible;
+}
+#game-screen[id] .story-bar { min-height: 44px; height: auto; gap: 5px 10px; padding: 6px 9px; flex-wrap: wrap; }
+#game-screen[id] .heading, #game-screen[id] .story-top { flex: 0 1 auto; min-width: 0; font-size: .93rem; flex-wrap: wrap; gap: 4px; }
+#game-screen[id] #log {
+  min-height: 11rem; height: clamp(11rem, 42dvh, 46rem); flex: none; padding: 10px; overflow: auto;
+  overscroll-behavior-y: auto; scroll-padding-block: 8px; overflow-wrap: anywhere;
+}
+#game-screen[id] .story:has(#action-form[data-folded]) #log { height: max(12rem, calc(100dvh - 17rem)); }
+#game-screen[id] #log .dialogue-message p { font-size: max(16px, 1.14rem); line-height: 1.72; }
+#game-screen[id] .phone { grid-column: 1 / -1; grid-row: 4; justify-self: center; width: min(340px, 100%); height: auto; max-height: none; align-self: start; scroll-margin-top: var(--top); }
+#game-screen #mobile-back { display: block; grid-column: 1/-1; grid-row: 5; justify-self: center; min-width: 8em; }
+
+/* Toggling only changes display; the two composers keep their own DOM, selection and retry identity. */
+#game-screen .mobile-tools { display: flex; gap: 8px; align-items: center; flex: none; }
+#mobile-draft { color: var(--ink); font-size: .88rem; overflow-wrap: anywhere; }
+#mobile-terminal { margin-inline-start: auto; }
+.mobile-tools button, #mobile-back { padding: 6px 12px; min-height: var(--tap); min-width: var(--tap); font: inherit; color: var(--ink); background: #211923; border: 1px solid #ac87996e; }
+#game-screen[id] #action-form { padding: 10px; min-width: 0; max-width: 100%; margin: 0; }
+#game-screen[id] #action-form[data-folded] { display: none; }
+#game-screen[id] #action-form .input-title { display: block; margin: 0; padding: 0; min-width: 0; }
+#game-screen[id] .input-title .input-actor-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#game-screen[id] #suggestions:not(:empty) {
+  display: flex; flex-wrap: nowrap; max-width: 100%; width: 100%; gap: 8px; padding: 0 0 6px; margin: 0; overflow-x: auto;
+  scroll-snap-type: x proximity; justify-content: flex-start; scrollbar-width: thin;
+}
+#game-screen[id] #suggestions button { flex: none; max-width: 85%; min-width: 84px; min-height: 44px; padding: 5px 12px; white-space: normal; overflow-wrap: anywhere; font-size: 1rem; scroll-snap-align: start; }
+#game-screen[id] .input-composer { grid-template-columns: minmax(0, 1fr) minmax(80px, 25%); gap: 8px; }
+#game-screen[id] #send { min-height: 48px; font-size: 1rem; padding: 0 8px; letter-spacing: 0; }
+#game-screen[id] :is(#action, #speech-text, #player-order) { min-width: 0; padding: 7px 8px; font-size: max(16px, 1rem); line-height: 1.5; }
+#game-screen[id] :is(#action, #speech-text) { height: 4rem; min-height: 54px; max-height: 28dvh; scroll-margin-block: 12px; }
+#game-screen[id] .player-controls :is(button,select), #game-screen :is(#new-attempt,#book-action-retry,#prototype-retry) { min-height: 44px; min-width: 44px; max-width: 100%; }
+#game-screen .player-controls { margin-top: 6px; font-size: 1rem; }
+#game-screen .player-controls-row:not([hidden]) { gap: 8px; }
+#player-order-fields:not([hidden]) { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+#selected-player-action { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+#game-screen[id] #action-form .input-help, #game-screen #message { font-size: .93rem; line-height: 1.5; overflow-wrap: anywhere; }
+#game-screen[id] #message:empty { display: none; }
+#game-screen :focus-visible { outline-offset: 2px; }
+body > footer { display: none; }
+
+/* Expanded touch screens use a reading column and a separate terminal. */
+@media (min-width: 760px) and (min-height: 541px) {
+  #game-screen[id] > main { grid-template-columns: minmax(0,1fr) clamp(262px,31vw,370px); grid-template-rows: auto auto auto 1fr; column-gap: 16px; }
+  #game-screen[id] > main .story { grid-column: 1; grid-row: 1 / 5; }
+  #game-screen[id] .game-utilities { grid-column: 2; grid-row: 1; justify-self: start; }
+  #game-screen[id] .agent-status, #game-screen[id] main > aside:has(.trial-timer:not([hidden])) .agent-status { grid-column: 2; grid-row: 2; }
+  #game-screen[id] .trial-timer { grid-column: 2; grid-row: 1; justify-self: end; width: min(70%, 185px); }
+  #game-screen[id] .phone { grid-column: 2; grid-row: 3; }
+  #game-screen[id] .developer-panel { grid-column: 2; grid-row: 4; }
+  #game-screen #mobile-back, #mobile-terminal { display: none; }
+  #game-screen .game-menu { justify-content: flex-end; gap: 16px; }
+  #game-screen[id] .brand { display: flex; height: 61px; width: 162px; }
+  #game-screen .brand-title { height: 47px; }
+  #game-screen .brand-subtitle { height: 19px; width: auto; }
+  #game-screen[id] #log { height: clamp(17rem, calc(100dvh - 27rem), 64dvh); }
+}
+@media (max-height: 540px) {
+  #game-screen[id] .game-menu .menu-art-btn { width: 50px; height: 46px; }
+  #game-screen[id] #log { height: max(11rem, 48dvh); }
+  #game-screen[id] #action-form { margin-block-end: 8px; }
+}
+
+/* Use the browser-provided fold geometry, not a guessed model or hinge width. */
+@media (horizontal-viewport-segments: 2) {
+  :root {
+    --pane-width: env(viewport-segment-width 0 0, 49vw);
+    --pane-right: env(viewport-segment-left 1 0, 51vw);
+    --second-width: env(viewport-segment-width 1 0, 49vw);
+  }
+  #title-screen { background-color: #110f19; background-size: var(--pane-width) 100%, auto 119%; background-position: left top, calc(27% - 27vw + var(--pane-width) * .49) 94%; }
+  #title-screen::before { content:""; position:absolute; inset:0 0 0 var(--pane-width); background:linear-gradient(to right,#17121d 0%,#17121d82,#17121dce); }
+  .title-lockup { right: calc(var(--second-width) / 2); top: 8dvh; transform: translateX(50%); width:min(calc(var(--second-width) * .86), 52dvh); }
+  .title-menu { left:calc(var(--pane-right) + 6px); right:6px; bottom: 7dvh; --title-button-width:min(calc(var(--second-width) * .43),21dvh); }
+  #game-screen[id] > main { grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-columns: calc(var(--pane-width) - 2 * var(--edge)) calc(var(--second-width) - 2 * var(--edge)); column-gap:calc(var(--pane-right) - var(--pane-width) + 2 * var(--edge)); grid-template-rows:auto auto auto 1fr; }
+  #game-screen[id] > main .story { grid-column:1; grid-row:1 / 5; }
+  #game-screen[id] .game-utilities { grid-column:2; grid-row:1; }
+  #game-screen[id] .agent-status, #game-screen[id] main > aside:has(.trial-timer:not([hidden])) .agent-status { grid-column:2; grid-row:2; }
+  #game-screen[id] .trial-timer { grid-column:2; grid-row:1; width: min(65%,185px); justify-self:end; }
+  #game-screen[id] .phone { grid-column:2; grid-row:3; }
+  #game-screen[id] .developer-panel { grid-column:2; grid-row:4; }
+  #game-screen #mobile-back,#mobile-terminal { display:none; }
+  #game-screen[id] .brand { display:none; }
+  #game-screen[id] .game-menu { width:calc(var(--pane-width) - 2 * var(--edge)); justify-content:space-evenly; margin:0 auto 0 0; gap: 4px; }
+  #game-screen[id] .game-menu .menu-art-btn { width:clamp(44px,calc((var(--pane-width) - 48px) / 5),64px); }
+}
+@media (vertical-viewport-segments: 2) {
+  :root { --pane-height:env(viewport-segment-height 0 0, 49dvh); --lower:env(viewport-segment-top 0 1, 51dvh); }
+  #title-screen { background-color:#100d19; background-size: 100% var(--pane-height),max(110vw, 113dvh) auto; background-position:top, 19% calc(var(--pane-height) * .5 - max(110vw,113dvh) * .28); }
+  .title-lockup { width: min(43vw,47dvh); right:5vw; top:6dvh; transform:none; }
+  .title-menu { bottom: 8dvh; --title-button-width:min(26vw,20dvh); }
+  /* In tabletop posture keep the log in the upper display. Move the entire
+     interactive area into a separately scrollable lower pane, not across the fold. */
+  body:not(.at-title) { overflow: hidden; height: 100dvh; }
+  #game-screen[id] > header { height: calc(66px + var(--top)); flex-wrap: nowrap; }
+  #game-screen[id] .brand { display: none; }
+  #game-screen[id] > main { position: fixed; inset: var(--lower) 0 0; overflow-y: auto; padding-bottom: calc(var(--ime-inset, 0px) + var(--bottom)); }
+  #game-screen[id] #log, #game-screen[id] .story:has(#action-form[data-folded]) #log {
+    position: fixed; inset: calc(var(--top) + 72px) var(--edge) auto;
+    height: calc(var(--pane-height) - var(--top) - 82px); min-height: 0; overflow: auto;
+  }
+}
+@media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  body dialog[id][open] { position:fixed !important; inset: max(8px,var(--top)) auto auto 8px !important; margin:0 !important; transform:none !important;
+    max-width: calc(var(--pane-width) - 16px) !important; max-height:calc(var(--pane-height) - var(--top) - var(--bottom) - 12px) !important; overflow:auto; }
+}

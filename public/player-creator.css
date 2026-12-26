@@ -202,6 +202,59 @@
   #new-game-dialog .pc-field textarea,
   #new-game-dialog .pc-field select { font-size: 16px; }
 }
+@media (max-width: 720px), (max-width: 1024px) and (max-height: 540px), (max-width: 1280px) and (pointer: coarse) {
+  #new-game-dialog {
+    --pc-gutter: 8px;
+    --pc-padding: 14px;
+    --pc-safe-top: max(var(--pc-gutter), env(safe-area-inset-top, 0px));
+    --pc-safe-bottom: max(var(--pc-gutter), env(safe-area-inset-bottom, 0px));
+    position: fixed;
+    inset: calc(var(--pc-view-top, 0px) + var(--pc-safe-top)) max(var(--pc-gutter), env(safe-area-inset-right, 0px)) auto max(var(--pc-gutter), env(safe-area-inset-left, 0px));
+    width: auto;
+    max-height: calc(100vh - var(--pc-safe-top) - var(--pc-safe-bottom));
+    max-width: min(1000px, var(--pane-width, 100%));
+    max-height: min(var(--pane-height, 100dvh), calc(var(--pc-view-height, 100dvh) - var(--pc-safe-top) - var(--pc-safe-bottom)));
+    margin-block: 0;
+    padding: 14px var(--pc-padding) 0;
+    box-sizing: border-box;
+    font-size: 16px;
+    scroll-padding-block: 12px 100px;
+    overflow-wrap: anywhere;
+  }
+  #new-game-dialog [hidden] { display: none !important; }
+  #new-game-dialog :is(p.pc-help, .pc-help, #pc-message, .pc-dialog-heading > p:last-child, summary span, .pc-segments span, .pc-actor-card-name, .pc-actor-description p, .pc-section-heading > span, .pc-field, .pc-field > span, .pc-field > small, .pc-field input, .pc-field textarea, .pc-field select, .pc-inline-field, .pc-inline-field select, .pc-opening-toggle, .pc-preview dl, .pc-preview .pc-preview-prose, .pc-attribute .pc-attribute-description, .pc-color-field label, .pc-color-field p),
+  #new-game-dialog #new-game-examples :is(legend, p, label),
+  #new-game-dialog#new-game-dialog :is(button, summary) { font-size: 1em; }
+  /* The shared dialog paragraph reset has four ID exclusions. */
+  #new-game-dialog p { font-size: 1em !important; }
+  #new-game-dialog .pc-field :is(input, textarea)::placeholder { font-size: inherit; }
+  #new-game-dialog .pc-status-line { flex-wrap: wrap; gap: 8px; }
+  #new-game-dialog .pc-status-line > button { max-width: 100%; }
+  #new-game-dialog :is(button, summary, .pc-opening-toggle, .pc-inline-field select),
+  #new-game-dialog #new-game-examples label { min-height: 44px; }
+  #new-game-dialog button { min-width: 44px; max-width: 100%; white-space: normal; }
+  #new-game-dialog summary { padding-block: 9px; }
+  #new-game-dialog #new-game-examples label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  #new-game-dialog .pc-actor-card { height: auto; min-height: 64px; }
+  #new-game-dialog .pc-attribute-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+  #new-game-dialog .pc-attribute { display: block; min-width: 0; }
+  #new-game-dialog .pc-inline-field { flex-wrap: wrap; max-width: 100%; }
+  #new-game-dialog .pc-inline-field select { min-width: 0; max-width: 100%; }
+  #new-game-dialog .pc-score-controls { grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; }
+  #new-game-dialog .pc-score-controls :is(button, input) { height: auto; min-height: 44px; }
+  #new-game-dialog .dialog-actions {
+    bottom: 0;
+    margin-inline: calc(-1 * var(--pc-padding));
+    padding: 6px var(--pc-padding);
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+  }
+  #new-game-dialog .pc-footer-note { display: none; }
+  #new-game-dialog #new-cancel { flex: none; margin-right: auto; }
+  #new-game-dialog #new-confirm { min-height: 44px; padding-inline: 10px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #new-game-dialog *, #new-game-dialog *::before, #new-game-dialog *::after { transition: none !important; scroll-behavior: auto !important; }
 }

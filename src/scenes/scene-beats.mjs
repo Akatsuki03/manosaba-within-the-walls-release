@@ -9,7 +9,8 @@ import { projectActionOutcome } from '../world/action-outcome.mjs';
 import { isParagraphTurnSpeech, paragraphTurnRecipientPresent, paragraphTurnSourceBound, bareReplyRootSource, currentAddressedStepPresent } from '../agents/communication-selection30.mjs';
 import { localConditionalWaitSource, localConditionalWaitStep, localConditionalWaitPlan, LOCAL_CONDITIONAL_WAIT_ACTION } from '../agents/player-address-resolution.mjs';
 import { localTravelAttemptSource, localTravelAttemptStep, localTravelDirectedStep, localTravelAttemptPlan, supportsLocalTravelProposal } from '../agents/player-address-resolution.mjs';
-import { resolvePlayerAddress, ordinaryReplyContext, localPointFocus, roomGroupSpeechLiteral, roomGroupSpeechSource, ordinaryDialogueSequence, localStairOrientationFocus, localApproachDomain, localApproachObservation, localPersonApproach, localReadinessApproach, localReadinessWait, explicitLocalVocative, ordinaryLocalApproachSource, localAmbientSpeech, localAmbientWait, ordinaryLocalAmbientSpeechSource, ordinaryLocalAmbientStepTypes, localAmbientPlanSpans, localAgreementPerformance, localComposedAmbientStep, localOpenOrientationStep, recentLocalWaitProposal, recentOpenWaitQuestion, ordinaryLocalSearchSource, localSearchLook, localSearchProposal, localThresholdLook, localThresholdLookText, localMoveVisualPrelude, ordinaryLocalVisualActionPins, localSpeechObservation, observedOrientationFocus, topLevelPlayerQuotes } from '../agents/player-address-resolution.mjs';
+import { exactRoomSpeechCompositionPlan, roomSpeechCompositionRoot, roomSpeechCompositionSource, roomSpeechCompositionMove, roomSpeechCompositionPerformance } from '../agents/room-speech-composition.mjs';
+import { resolvePlayerAddress, ordinaryReplyContext, localPointFocus, roomGroupSpeechLiteral, roomGroupSpeechSource, ordinaryDialogueSequence, localStairOrientationFocus, localApproachDomain, localApproachObservation, localPersonApproach, localReadinessApproach, localReadinessWait, explicitLocalVocative, ordinaryLocalApproachSource, localAmbientSpeech, localAmbientWait, ordinaryLocalAmbientSpeechSource, ordinaryLocalAmbientStepTypes, localAmbientPlanSpans, localAgreementPerformance, localComposedAmbientStep, localOpenOrientationStep, localWaitRoomQuestionStep, localStandaloneWaitStep, ownLocalCallCandidate, guardAftermathVoice, recentLocalWaitProposal, recentOpenWaitQuestion, ordinaryLocalSearchSource, localSearchLook, localSearchProposal, localThresholdLook, localThresholdLookText, localMoveVisualPrelude, ordinaryLocalVisualActionPins, localSpeechObservation, observedOrientationFocus, topLevelPlayerQuotes, localGroupContinuationFocus, localOpenSpeechSequenceFocus, localSalutationGesture, localPeerSequenceGesture, localFixtureApproach, LOCAL_PEER_FIXTURE_SEQUENCE_VERSION, isNamedGazeDialogueSequence, LOCAL_HEARD_ECHO_SEQUENCE_VERSION, localHeardEchoContext, isLocalCohortDialogueSequence, isLocalComposedDialogueSequence, isLocalPeerDialogueSequence, isStructuralPeerDialogueSequence, LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION, hasRoomRootCohortDialogueSequence, LOCAL_GROUP_CONTINUATION_VERSION, LOCAL_OPEN_SPEECH_SEQUENCE_VERSION, LOCAL_SALUTATION_SEQUENCE_VERSION, LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION, localRoomThenPeerGaze, LOCAL_CARRIED_GAZE_SEQUENCE_VERSION, localCarriedGazeFocus, ORDINARY_DIALOGUE_SEQUENCE_VERSIONS } from '../agents/player-address-resolution.mjs';
 import { preservesEnactedPlayerSpeech } from '../agents/narrative-boundaries.mjs';
 import { EVENT_DIRECTOR_RUNTIME_REVISION } from '../director/director-event-runtime.mjs';
 import { runtimeItemOfferResult } from '../case-runtime.mjs';
@@ -22,7 +23,7 @@ import { isProxy } from 'node:util/types';
 import { caseActionSeconds } from '../cases/case-action-timing.mjs';
 import { confinementApplies } from '../world/curfew-policy.mjs';
 import { guardEnabled, guardProtected, assertGuardOrdinaryAction, guardActionSeconds,
-  finishGuardAction, settleGuardBoundary, finalizeGuardEntries, validateGuardScenePin } from '../world/guard-reaction.mjs';
+  finishGuardAction, settleGuardBoundary, finalizeGuardEntries, validateGuardScenePin, currentSameRoomGuardAftermath } from '../world/guard-reaction.mjs';
 import { actorsForState, actorForState, createdPlayerId, CREATED_ROOMS, ROOM_CODES } from '../creation/player-setup.mjs';
 import { OUTSKIRTS_ROOMS, isCourtyardEntry, activateOutskirts, outskirtsActive } from '../world/outskirts-world.mjs';
 import { runtimeRevisionForState } from '../content/content-revisions.mjs';
@@ -61,7 +62,7 @@ const list = (value, maximum) => Array.isArray(value) && !isProxy(value) && Obje
 const stage = state => activeProcedure(state)?.stage ?? null;
 const roomLabel = room => room === 'court' ? '审判庭' : room === 'infirmary' ? '医务室' : OUTSKIRTS_ROOMS[room] || CREATED_ROOMS[room];
 const actionFields = ['type', 'jobId', 'rawInput', 'intent', 'performance', 'document', 'questionKey', 'answerKey',
-  'softResult', 'directorEventDue', 'effectiveRunPolicy', 'narrationPacingVersion', 'omittedNarrationParagraphs', 'bareReplyRootVersion', 'cellDoorAttemptVersion', 'localTravelAttemptVersion', 'localConditionalWaitVersion', 'ordinaryAddressVersion', 'ordinaryLocalApproachVersion', 'ordinaryLocalAmbientSpeechVersion', 'ordinaryLocalSearchConversationVersion', 'ordinaryLocalLookOutcomeVersion', 'ordinaryMoveVisualPreludeVersion', 'roomGroupSpeechVersion', 'ordinaryDialogueSequenceVersion', 'playerIntentPlan', 'playerPerformances', 'actionOutcome', 'authoredMagicVersion', 'authoredMagicDestinationVersion', 'dialogueContextVersion', 'roomLabelVersion', 'worldVersion', 'ballots', 'decisionVersion', 'decisions', 'causalVersion', 'causalTimingVersion', 'sceneBeatVersion', 'beats',
+  'softResult', 'directorEventDue', 'effectiveRunPolicy', 'narrationPacingVersion', 'omittedNarrationParagraphs', 'bareReplyRootVersion', 'cellDoorAttemptVersion', 'localTravelAttemptVersion', 'localConditionalWaitVersion', 'ordinaryAddressVersion', 'ordinaryLocalApproachVersion', 'ordinaryLocalAmbientSpeechVersion', 'ordinaryLocalSearchConversationVersion', 'ordinaryLocalLookOutcomeVersion', 'ordinaryMoveVisualPreludeVersion', 'roomGroupSpeechVersion', 'roomSpeechCompositionVersion', 'ordinaryDialogueSequenceVersion', 'playerIntentPlan', 'playerPerformances', 'actionOutcome', 'authoredMagicVersion', 'authoredMagicDestinationVersion', 'dialogueContextVersion', 'roomLabelVersion', 'worldVersion', 'ballots', 'decisionVersion', 'decisions', 'causalVersion', 'causalTimingVersion', 'sceneBeatVersion', 'beats',
   'performanceVersion', 'schedulingVersion', 'schedulingBeats', 'schedulingEnd', 'decisionAuditVersion', 'itemPolicyVersion', 'caseActionTimingVersion', 'introductionVersion', 'scheduleWaitVersion', 'storyLifeVersion', 'storyArcVersion', 'guardRules', 'npcMagicCastVersion', 'npcVoluntaryFloatVersion', 'npcMedicalContactVersion', 'playerRuntimeCommunicationVersion', 'rootCaseOptionsVersion', ...SCENE_EXTENSION_FIELDS];
 // Text magic is a separate ordinary-act pin. It is never inferred from a
 // keyword: the model may only choose a host-issued grant and target handle
@@ -182,7 +183,7 @@ function validateAction(action, state) {
     && (action.playerRuntimeCommunicationVersion !== 1 || action.swapLifecycleVersion !== 1
       || runtimeCapabilityId(state?.agentRuntimeRevision) !== 'agent-prison-runtime@8')) fail();
   const { sceneBeatVersion, beats, schedulingVersion, schedulingBeats, schedulingEnd, decisionAuditVersion, introductionVersion, scheduleWaitVersion, storyLifeVersion, storyArcVersion, authoredMagicVersion, authoredMagicDestinationVersion,
-    playerIntentPlan, playerPerformances, actionOutcome, softResult, directorEventDue, effectiveRunPolicy, narrationPacingVersion, omittedNarrationParagraphs, bareReplyRootVersion, cellDoorAttemptVersion, localTravelAttemptVersion, localConditionalWaitVersion, ordinaryAddressVersion, ordinaryLocalApproachVersion, ordinaryLocalAmbientSpeechVersion, ordinaryLocalSearchConversationVersion, ordinaryLocalLookOutcomeVersion, ordinaryMoveVisualPreludeVersion, roomGroupSpeechVersion, ordinaryDialogueSequenceVersion, softResultVersion, ordinaryParticipationVersion, intentContractVersion, hostCaseChoiceVersion, dialogueContextVersion, sceneEventTimeVersion, outputContractVersion, ambientContinuityVersion, materialProseVersion, physicalFactsVersion, postureActionVersion, occupiedBodyVersion, swapLifecycleVersion, npcMagicCastVersion, npcVoluntaryFloatVersion, npcMedicalContactVersion, playerTextMagicVersion, playerRuntimeCommunicationVersion, rootCaseOptionsVersion, objectInspectionTimingVersion, selfFloatEndObservationVersion, magicCaseWitnessVersion, customMagicCaseWitnessVersion, npcCurrentSituationVersion, ...legacy } = action;
+    playerIntentPlan, playerPerformances, actionOutcome, softResult, directorEventDue, effectiveRunPolicy, narrationPacingVersion, omittedNarrationParagraphs, bareReplyRootVersion, cellDoorAttemptVersion, localTravelAttemptVersion, localConditionalWaitVersion, ordinaryAddressVersion, ordinaryLocalApproachVersion, ordinaryLocalAmbientSpeechVersion, ordinaryLocalSearchConversationVersion, ordinaryLocalLookOutcomeVersion, ordinaryMoveVisualPreludeVersion, roomGroupSpeechVersion, roomSpeechCompositionVersion, ordinaryDialogueSequenceVersion, softResultVersion, ordinaryParticipationVersion, intentContractVersion, hostCaseChoiceVersion, dialogueContextVersion, sceneEventTimeVersion, outputContractVersion, ambientContinuityVersion, materialProseVersion, physicalFactsVersion, postureActionVersion, occupiedBodyVersion, swapLifecycleVersion, npcMagicCastVersion, npcVoluntaryFloatVersion, npcMedicalContactVersion, playerTextMagicVersion, playerRuntimeCommunicationVersion, rootCaseOptionsVersion, objectInspectionTimingVersion, selfFloatEndObservationVersion, magicCaseWitnessVersion, customMagicCaseWitnessVersion, npcCurrentSituationVersion, ...legacy } = action;
   if (action.swapLifecycleVersion === 1 && !state?.caseRuntime?.swapLifecycle) fail();
   if (action.occupiedBodyVersion === 1 && !state?.caseRuntime?.occupiedBody) fail();
   if (action.postureActionVersion === 1 && (action.itemPolicyVersion !== 2 || action.physicalFactsVersion !== 2
@@ -216,10 +217,16 @@ function validateAction(action, state) {
   } else if (source && !isDeepStrictEqual(legacy.intent, source.intent)) fail();
   const grouped = playerIntentPlan?.steps.filter(step => Object.hasOwn(step.intent, 'speechScope'))
     ?? (Object.hasOwn(action.intent, 'speechScope') && source ? [source] : []);
-  if (ordinaryDialogueSequenceVersion !== 4 && (grouped.length || roomGroupSpeechVersion !== undefined)) {
+  if (roomSpeechCompositionVersion !== undefined && (![1,2].includes(roomSpeechCompositionVersion) || roomGroupSpeechVersion !== (roomSpeechCompositionVersion===1 ? 1 : undefined)
+    || intentContractVersion !== 2 || ordinaryAddressVersion !== 3 || ordinaryDialogueSequenceVersion !== undefined
+    || state.agentRuntimeRevision !== EVENT_DIRECTOR_RUNTIME_REVISION || !playerIntentPlan
+    || !roomSpeechCompositionSource(action.rawInput,undefined,roomSpeechCompositionVersion))) fail();
+  if (ordinaryDialogueSequenceVersion !== 4 && !isLocalCohortDialogueSequence(ordinaryDialogueSequenceVersion) && (grouped.length || roomGroupSpeechVersion !== undefined)) {
     const group = grouped[0];
-    const proof = playerIntentPlan ? (localTravelAttemptVersion===1 ? localTravelAttemptSource(action.rawInput)
-       : roomGroupSpeechSource(action.rawInput)) : roomGroupSpeechLiteral(source?.text);
+    const composition = roomSpeechCompositionVersion === 1 ? roomSpeechCompositionSource(action.rawInput) : null;
+    const proof = composition ? { stepText: composition.head, text: composition.speech.text }
+      : playerIntentPlan ? (localTravelAttemptVersion===1 ? localTravelAttemptSource(action.rawInput)
+        : roomGroupSpeechSource(action.rawInput)) : roomGroupSpeechLiteral(source?.text);
     if (roomGroupSpeechVersion !== 1 || action.ordinaryAddressVersion !== 3 || grouped.length !== 1
       || group.intent.type !== 'conversation' || group.intent.speechScope !== 'room' || !proof
       || playerIntentPlan && proof.stepText !== group.text || group.intent.playerText !== proof.text
@@ -265,8 +272,16 @@ function validateAction(action, state) {
   }
   // This carrier is limited to stages proved again against their actual prefix.
   if (ordinaryLocalAmbientSpeechVersion !== undefined) {
-    const composed=[3,4].includes(ordinaryLocalAmbientSpeechVersion);
-    const stepSource=ordinaryLocalAmbientSpeechVersion===4?localOpenOrientationStep:localComposedAmbientStep;
+    const composed=[3,4,6].includes(ordinaryLocalAmbientSpeechVersion);
+    const stepSource=ordinaryLocalAmbientSpeechVersion===4 ? localOpenOrientationStep
+       : ordinaryLocalAmbientSpeechVersion===6 ? localWaitRoomQuestionStep : localComposedAmbientStep;
+    if ([5,7,8,9].includes(ordinaryLocalAmbientSpeechVersion)) {
+      const proof = ordinaryLocalAmbientSpeechVersion===7 ? localStandaloneWaitStep(action.rawInput)
+         : ordinaryLocalAmbientSpeechVersion===5 ? ownLocalCallCandidate(action.rawInput)
+           : guardAftermathVoice(action.rawInput,undefined,ordinaryLocalAmbientSpeechVersion);
+      if (!playerIntentPlan || !proof || !isDeepStrictEqual(proof.performance,action.performance)
+        || playerIntentPlan.steps[0]?.text!==action.rawInput) fail();
+    }
     const types=composed ? playerIntentPlan
       ? ordinaryLocalAmbientSpeechSource(action.rawInput,undefined,ordinaryLocalAmbientSpeechVersion)?.map(row=>row.type) ?? []
       : [stepSource(action.rawInput)?.type] : ordinaryLocalAmbientStepTypes(ordinaryLocalAmbientSpeechVersion);
@@ -280,6 +295,7 @@ function validateAction(action, state) {
       if (ordinaryLocalAmbientSpeechVersion!==1 && !isDeepStrictEqual(action.intent,playerIntentPlan.steps[0].intent)) fail();
     } else if (composed ? !/:step:[12]$/u.test(action.jobId) || action.intent.type!==types[0]
       || ordinaryLocalAmbientSpeechVersion===4 && stepSource(action.rawInput)?.kind!==(action.jobId.endsWith(':step:1')?'orientation':'proposal')
+       || ordinaryLocalAmbientSpeechVersion===6 && (!action.jobId.endsWith(':step:1') || action.intent.type!=='act')
       : !(action.jobId.endsWith(':step:1') && action.intent.type===types[1]
       || action.jobId.endsWith(':step:2') && action.intent.type==='wait')) fail();
     if (ordinaryLocalAmbientSpeechVersion===1 && (action.intent.type==='act' ? !record(action.performance,['action','utterance'])
@@ -342,16 +358,20 @@ function validateAction(action, state) {
   }
   if (ordinaryDialogueSequenceVersion !== undefined) {
     const quotes = topLevelPlayerQuotes(action.rawInput);
-    const groupRoot = ordinaryDialogueSequenceVersion === 4 && action.intent?.speechScope === 'room';
-    if (![1, 2, 3, 4, 5, 6, 7, 8].includes(ordinaryDialogueSequenceVersion) || ordinaryAddressVersion !== 3
+    const continuation = isLocalComposedDialogueSequence(ordinaryDialogueSequenceVersion);
+    const groupRoot = (ordinaryDialogueSequenceVersion === 4 || continuation) && action.intent?.speechScope === 'room';
+    if (!ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(ordinaryDialogueSequenceVersion) || ordinaryAddressVersion !== 3
+      || continuation && (state.agentRuntimeRevision !== EVENT_DIRECTOR_RUNTIME_REVISION || intentContractVersion !== 2)
+      || hasRoomRootCohortDialogueSequence(ordinaryDialogueSequenceVersion) && !groupRoot
+      || isLocalPeerDialogueSequence(ordinaryDialogueSequenceVersion) && (groupRoot || typeof action.intent?.targetId !== 'string')
       || roomGroupSpeechVersion !== (groupRoot ? 1 : undefined)
       || playerIntentPlan?.steps.length !== 1 || source?.text !== action.rawInput || source.condition !== 'always'
-      || ![2, 3].includes(quotes?.length) || [3, 6, 7, 8].includes(ordinaryDialogueSequenceVersion) && quotes.length !== 2 || exact !== action.rawInput.slice(quotes[0].start, quotes[0].end)
+      || !(isStructuralPeerDialogueSequence(ordinaryDialogueSequenceVersion) ? [1, 2, 3] : [2, 3]).includes(quotes?.length) || [3, 6, 7, 8].includes(ordinaryDialogueSequenceVersion) && quotes.length !== 2 || exact !== action.rawInput.slice(quotes[0].start, quotes[0].end)
       || !record(action.intent, ['type', 'summary', groupRoot ? 'speechScope' : 'targetId', 'playerText']) || action.performance.action !== ''
       || action.performance.utterance !== exact || Object.hasOwn(action.performance, 'reflection')) fail();
   }
   validateCausalSceneAction(quotedRoot || source ? { ...legacy, rawInput: source?.text ?? playerIntentPlan.steps[0].text } : legacy,
-    exact ? { exactAddressedSpeech: exact, hostDialogueSequence: localConditionalWaitVersion === 1 || [1,2].includes(localTravelAttemptVersion) || ordinaryLocalSearchConversationVersion === 1 || [1,3].includes(ordinaryLocalApproachVersion) || [1, 2, 3, 4, 5, 6, 7, 8].includes(ordinaryDialogueSequenceVersion) } : undefined);
+    exact ? { exactAddressedSpeech: exact, hostDialogueSequence: localConditionalWaitVersion === 1 || [1,2].includes(localTravelAttemptVersion) || ordinaryLocalSearchConversationVersion === 1 || [1,3].includes(ordinaryLocalApproachVersion) || ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(ordinaryDialogueSequenceVersion) } : undefined);
   validateBeats(beats, state);
   serializable(rootAction(action));
   return action;
@@ -394,12 +414,30 @@ function sequenceAudience(state, player, peer, room) {
 // Canonical NPC speak is emitted to its same-room audience. For legacy entries
 // without a room stamp, require the latest committed beat and no later arrival.
 export function ordinaryLocalPointReplyContext(state, player, scene, targetIds = {}) {
+  return receivedLocalAskContext(state, player, scene, targetIds, false);
+}
+
+// V15 uses the already committed latest directed event, not global cardinality.
+// Its own source parser additionally requires a unique, explicit named gesture
+// toward this very peer before any dialogue action can be authorized.
+export function latestNamedPeerReplyContext(state, player, scene, targetIds = {}) {
+  return receivedLocalAskContext(state, player, scene, targetIds, true);
+}
+function receivedLocalAskContext(state, player, scene, targetIds, selectLatest) {
   if (typeof scene?.roomId !== 'string' || !Array.isArray(scene.nearby) || !Number.isSafeInteger(state?.worldTime)) return {};
   const now = state.worldTime, ledger = state.agentAutonomy?.conversation;
   const requests = ledger?.requests?.filter(row => row.recipientId === player && row.kind === 'ask'
     && row.status === 'pending' && row.reviewAt <= now && row.expiresAt > now);
-  if (requests?.length !== 1) return {};
-  const [request] = requests, peer = request.senderId;
+  if (selectLatest ? !(requests?.length > 1) : requests?.length !== 1) return {};
+  // Stop at a newer real exchange or player arrival, not narration or an overheard line.
+  const entry = state.entries?.slice(-24).reverse().find(row =>
+    row.delivery === 'action' && row.speakerId === player && row.observationKey?.endsWith(':arrival')
+    || ['speech', 'writing'].includes(row.delivery) && row.audienceIds?.includes(player)
+      && (row.speakerId === player && row.addresseeIds?.length || row.addresseeIds?.includes(player)));
+  const latestRequest = selectLatest ? requests.filter(row => row.eventId === entry?.observationKey && row.senderId === entry.speakerId) : requests;
+  if (latestRequest.length !== 1 || selectLatest && (!isDeepStrictEqual(entry?.addresseeIds, [player])
+    || requests.some(row => row !== latestRequest[0] && row.createdAt >= latestRequest[0].createdAt))) return {};
+  const [request] = latestRequest, peer = request.senderId;
   const session = ledger.sessions?.find(row => row.id === request.sessionId);
   if (peer === player || session?.status !== 'open' || session.expiresAt <= now || session.participantIds?.length !== 2
     || !session.participantIds.includes(peer) || !session.participantIds.includes(player)
@@ -407,11 +445,6 @@ export function ordinaryLocalPointReplyContext(state, player, scene, targetIds =
   const perceived = scene.nearby.filter(row => (Object.hasOwn(targetIds, row.id) ? targetIds[row.id] : row.id) === peer);
   if (perceived.length !== 1 || scene.nearby.filter(row => row.id === perceived[0].id).length !== 1) return {};
 
-  // Stop at a newer real exchange or player arrival, not narration or an overheard line.
-  const entry = state.entries?.slice(-24).reverse().find(row =>
-    row.delivery === 'action' && row.speakerId === player && row.observationKey?.endsWith(':arrival')
-    || ['speech', 'writing'].includes(row.delivery) && row.audienceIds?.includes(player)
-      && (row.speakerId === player && row.addresseeIds?.length || row.addresseeIds?.includes(player)));
   if (!entry || entry.observationKey !== request.eventId || entry.delivery !== 'speech' || entry.communication?.kind !== 'ask'
     || entry.speakerId !== peer || !entry.audienceIds.includes(peer) || !entry.addresseeIds?.includes(player)
     || entry.conversationRoomId !== undefined && entry.conversationRoomId !== scene.roomId
@@ -429,6 +462,18 @@ export function ordinaryLocalPointReplyContext(state, player, scene, targetIds =
       && proposal.utterance === entry.text && proposal.communication?.kind === 'ask'
       && proposal.communication.addresseeHandles?.includes(actorHandle(peer, player))))) return {};
   return { replyPeer: perceived[0].id };
+}
+
+// Reuse the sealed received-ask proof, but only a genuinely single-address
+// incoming turn can make an otherwise bare acknowledgement a directed reply.
+export function localGroupContinuationReplyContext(state, player, scene, targetIds) {
+  const detail = ordinaryLocalPointReplyContext(state, player, scene, targetIds);
+  if (!detail.replyPeer) return {};
+  const now = state.worldTime;
+  const request = state.agentAutonomy.conversation.requests.find(row => row.recipientId === player && row.kind === 'ask'
+    && row.status === 'pending' && row.reviewAt <= now && row.expiresAt > now);
+  const source = state.entries.slice(-24).find(row => row.observationKey === request?.eventId);
+  return isDeepStrictEqual(source?.addresseeIds, [player]) ? detail : {};
 }
 
 // A statement can be the second half of an actual local exchange even
@@ -574,6 +619,33 @@ function localSpeechPartAudience(state, player, room, part, sequence) {
   if (runtimeRoom(state, player) !== room || !runtimeActive(state, player) || state.completed
     || state.caseRuntime?.occupiedBody || state.guardReaction?.pending || actorForState(state, player)?.communication !== 'speech') return null;
   const scene = causalPlayerScene(state);
+  if (isLocalPeerDialogueSequence(sequence.version)) {
+    const audience = sequenceAudience(state, player, sequence.targetId, room);
+    if (!audience) return null;
+    if (part.kind === 'speech') return part.targetId === sequence.targetId ? audience : null;
+    return currentPeerSequenceGesture(state, scene, part, sequence) ? audience : null;
+  }
+  if (isLocalCohortDialogueSequence(sequence.version)) {
+    // Later arrivals are neither members of the chosen group nor additional
+    // recipients of a previously admitted speech sequence.
+    const cohort = roomGroupSpeechAudience(state, scene).filter(id => sequence.groupIds.includes(id));
+    if (cohort.length < 3 || !cohort.includes(player)) return null;
+    if (part.kind === 'transition') {
+      const current = playerPerceivedScene(state, scene).scene;
+      if (sequence.version === LOCAL_SALUTATION_SEQUENCE_VERSION) return localSalutationGesture(part.action, current) ? cohort : null;
+      if ([LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION,LOCAL_CARRIED_GAZE_SEQUENCE_VERSION].includes(sequence.version)) {
+        const perception=playerPerceivedScene(state,scene), gaze=(sequence.version===LOCAL_CARRIED_GAZE_SEQUENCE_VERSION
+          ? localCarriedGazeFocus : localRoomThenPeerGaze)(part.action,perception.scene);
+        const id=gaze?.[0].carrierId ?? gaze?.[0].id;
+        return id && cohort.includes(perception.targetIds[id] ?? id) && isDeepStrictEqual(gaze,part.focus) ? cohort : null;
+      }
+      return isDeepStrictEqual(part.focus, (sequence.version === LOCAL_OPEN_SPEECH_SEQUENCE_VERSION ? localOpenSpeechSequenceFocus : localGroupContinuationFocus)
+        (part.action, current)) ? cohort : null;
+    }
+    if (part.speechScope === 'room') return !part.memberId || cohort.includes(part.memberId) ? cohort : null;
+    const directed = sequenceAudience(state, player, part.targetId, room);
+    return directed && cohort.includes(part.targetId) ? cohort.filter(id => directed.includes(id)) : null;
+  }
   if (part.kind === 'transition') {
     const current = playerPerceivedScene(state, scene).scene;
     const observed = sequence.version === 6 ? localPointFocus(part.action, current)
@@ -590,6 +662,11 @@ function localSpeechPartAudience(state, player, room, part, sequence) {
   return sequenceAudience(state, player, part.targetId, room);
 }
 
+function currentPeerSequenceGesture(state, scene, part, { targetId, version }) {
+  const perception = playerPerceivedScene(state, scene);
+  const target = perception.scene.nearby.find(row => (perception.targetIds[row.id] ?? row.id) === targetId)?.id;
+  return target ? localPeerSequenceGesture(part.action, perception.scene, target, version) : null;
+}
 function sequenceEnactments(draft, action, sequence, index, audienceIds) {
   const player = createdPlayerId(draft), part = sequence.parts[index];
   const key = `${action.questionKey}:sequence:${index}`;
@@ -599,10 +676,23 @@ function sequenceEnactments(draft, action, sequence, index, audienceIds) {
     return [{ ...causalEnactment(draft, part.text, player, rootKey ? action.questionKey : key, { delivery: 'speech', audienceIds }),
       addresseeIds: directed ? [sequence.version >= 4 ? part.targetId : action.intent.targetId] : [], communication: { kind: communicationKind(part.text) } }];
   }
-  return [...(part.action ? [causalEnactment(draft, part.action, player, `gesture:${key}`)] : []),
+  const fresh = sequence.version === LOCAL_SALUTATION_SEQUENCE_VERSION
+    ? localSalutationGesture(part.action, playerPerceivedScene(draft, causalPlayerScene(draft)).scene)
+    : isLocalPeerDialogueSequence(sequence.version) ? currentPeerSequenceGesture(draft, causalPlayerScene(draft), part, sequence) : null;
+  // A later discovery cannot improve an earlier unknown observation; if a
+  // visible object leaves, keep just the revalidated local optical attempt.
+  const enacted = fresh ? fresh.focus.some(row => row.kind === 'unconfirmed') ? fresh.enactment : part.enactment : part.action;
+  return [...(enacted ? [causalEnactment(draft, enacted, player, `gesture:${key}`, 
+    isLocalComposedDialogueSequence(sequence.version) ? { audienceIds } : undefined)] : []),
     ...(part.reflection ? [causalEnactment(draft, part.reflection, player, `reflection:${key}`, { delivery: 'reflection', audienceIds: [player] })] : [])];
 }
 
+function validFixtureApproachSource(raw, roomId, step) {
+  return record(step, ['action', 'start', 'end', 'roomId', 'fixture', 'inside', 'rising'])
+    && Number.isSafeInteger(step.start) && Number.isSafeInteger(step.end) && step.start >= 0 && step.end > step.start && step.end <= raw.length
+    && step.roomId === roomId && typeof step.fixture === 'string' && typeof step.inside === 'boolean' && typeof step.rising === 'boolean'
+    && typeof step.action === 'string' && step.action === raw.slice(step.start, step.end) && !raw.slice(step.end).trim();
+}
 function checkPrefix(prefix) {
   if (!record(prefix, ['version', 'action', 'draft', 'events', 'phase', 'boundary', 'interrupted', 'stopReason', 'beats',
     'rootEntryCount', 'rootActionCount', 'rootRevision', 'schedulingBeats', 'conversationEventClockVersion', 'intentSettlement', 'intentProgress']) || prefix.version !== 1
@@ -611,7 +701,9 @@ function checkPrefix(prefix) {
     || typeof prefix.interrupted !== 'boolean' || !(prefix.stopReason === null || typeof prefix.stopReason === 'string')
     || !record(prefix.boundary, ['pending', 'completesAt', 'inspectionCompletesAt', 'inspectionIntent', 'inspectionStartedAt', 'stageBefore', 'destination', 'deferredEvents', 'roomBefore', 'localIds', 'localDoorVisible', 'localSearchSubject', 'localThresholdProof', 'dialogueSequence'])
     || typeof prefix.boundary.pending !== 'boolean'
-    || Boolean(prefix.boundary.dialogueSequence) !== [1, 2, 3, 4, 5, 6, 7, 8].includes(prefix.action.ordinaryDialogueSequenceVersion)
+    || Boolean(prefix.boundary.dialogueSequence) !== ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(prefix.action.ordinaryDialogueSequenceVersion)
+   || Boolean(prefix.boundary.dialogueSequence?.fixtureApproach) !== (prefix.action.ordinaryDialogueSequenceVersion === LOCAL_PEER_FIXTURE_SEQUENCE_VERSION)
+   || prefix.boundary.dialogueSequence?.fixtureApproach && !validFixtureApproachSource(prefix.action.rawInput, prefix.boundary.roomBefore, prefix.boundary.dialogueSequence.fixtureApproach)
     || Object.hasOwn(prefix.boundary, 'localDoorVisible') && (typeof prefix.boundary.localDoorVisible !== 'boolean'
       || prefix.action.cellDoorAttemptVersion !== 1 || prefix.action.playerIntentPlan !== undefined)
     || Object.hasOwn(prefix.boundary,'localSearchSubject') !== (prefix.action.ordinaryLocalSearchConversationVersion===1
@@ -893,10 +985,30 @@ function beginScene(state, action, { customAct = null, swapAct = null, domainSto
   const { intent } = action; const player = createdPlayerId(draft);
   const first = action.ordinaryAddressVersion === 3 ? firstAddressClause(action) : undefined;
   let dialogueSequence;
-  if ([1, 2, 3, 4, 5, 6, 7, 8].includes(action.ordinaryDialogueSequenceVersion)) {
+  const emptyEdge=action.roomSpeechCompositionVersion===2;
+  const composition = action.roomSpeechCompositionVersion === 1
+    ? roomSpeechCompositionSource(action.rawInput, playerPerceivedScene(authorization, scene).scene) : null;
+  if (action.roomSpeechCompositionVersion === 1 && (!exactRoomSpeechCompositionPlan(action.playerIntentPlan, composition)
+    || roomGroupSpeechAudience(authorization, scene).length < 3 || actorForState(authorization, player)?.communication !== 'speech'
+    || !isDeepStrictEqual(action.performance, { action: composition.speech.action, utterance: composition.speech.text }))) fail();
+  if (emptyEdge) {
+    const current=playerPerceivedScene(authorization,scene).scene, communication=actorForState(draft,player)?.communication;
+    const proof=roomSpeechCompositionSource(action.rawInput,current,2);
+    if (!exactRoomSpeechCompositionPlan(action.playerIntentPlan,proof) || !runtimeActive(draft,player)
+      || !isDeepStrictEqual(acquisitionAudience(draft,player,{delivery:'speech'}),[player])
+      || !isDeepStrictEqual(action.performance,roomSpeechCompositionPerformance({roomSpeechCompositionVersion:2,
+        ordinaryAddressVersion:action.ordinaryAddressVersion,communication,communicationSelection:null,rawInput:action.rawInput,scene:current,intent},'performance'))) fail();
+  }
+  if (ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(action.ordinaryDialogueSequenceVersion)) {
     const perception = playerPerceivedScene(authorization, scene);
     const version=action.ordinaryDialogueSequenceVersion;
-    Object.assign(perception.scene, version===8 ? ordinaryLocalStairReplyContext(authorization,player,perception.scene,perception.targetIds)
+    if (version===LOCAL_HEARD_ECHO_SEQUENCE_VERSION) Object.assign(perception.scene,
+      localHeardEchoContext(authorization,player,action.rawInput,perception,roomGroupSpeechAudience(authorization,scene)));
+    else if (!hasRoomRootCohortDialogueSequence(version) && !isNamedGazeDialogueSequence(version)) Object.assign(perception.scene, version === LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION
+       ? latestNamedPeerReplyContext(authorization, player, perception.scene, perception.targetIds)
+       : (version === LOCAL_GROUP_CONTINUATION_VERSION || isLocalPeerDialogueSequence(version))
+      ? localGroupContinuationReplyContext(authorization, player, perception.scene, perception.targetIds)
+      : version===8 ? ordinaryLocalStairReplyContext(authorization,player,perception.scene,perception.targetIds)
       : [6,7].includes(version) ? ordinaryLocalPointReplyContext(authorization, player, perception.scene, perception.targetIds)
       : ordinaryReplyContext(authorization, player, perception.scene, perception.targetIds, 3));
     const target = projectPerceivedIntent(intent, perception.targetIds).targetId;
@@ -905,8 +1017,9 @@ function beginScene(state, action, { customAct = null, swapAct = null, domainSto
     if (proof.version >= 4) {
       if (proof.parts[0].speechScope !== intent.speechScope || proof.parts[0].targetId !== target) fail();
       const parts = proof.parts.map(part => part.targetId ? { ...part, targetId: perception.targetIds[part.targetId] ?? part.targetId } : part);
-      dialogueSequence = { ...proof, parts, ...([6,7,8].includes(proof.version) ? { targetId: intent.targetId } : {}), startedAt: draft.worldTime };
-      if (!parts.every(part => localSpeechPartAudience(draft, player, scene.roomId, part, dialogueSequence))) fail();
+      dialogueSequence = { ...proof, parts, ...([6,7,8].includes(proof.version) || isLocalPeerDialogueSequence(proof.version) ? { targetId: intent.targetId } : {}),
+        ...(isLocalCohortDialogueSequence(version) ? { groupIds: roomGroupSpeechAudience(authorization, scene) } : {}), startedAt: draft.worldTime };
+      if (!(proof.prelude ? [proof.prelude, ...parts] : parts).every(part => localSpeechPartAudience(draft, player, scene.roomId, part, dialogueSequence))) fail();
     } else {
       if (!sequenceAudience(draft, player, intent.targetId, scene.roomId)
         || proof.version === 3 && !roomGroupSpeechAudience(draft, scene).includes(proof.roomMemberId)) fail();
@@ -929,11 +1042,33 @@ function beginScene(state, action, { customAct = null, swapAct = null, domainSto
       if (!proof || travelVersion===2 && (playerPerceivedScene(authorization,scene).targetIds[proof.targetId] ?? proof.targetId)!==intent.targetId) fail();
     }
   }
-  const ambientVersion=action.ordinaryLocalAmbientSpeechVersion, ambient=[1,2,3,4].includes(ambientVersion);
+  const ambientVersion=action.ordinaryLocalAmbientSpeechVersion, ambient=[1,2,3,4,5,6,7,8,9].includes(ambientVersion);
   if (ambient) {
     const perception=playerPerceivedScene(authorization,scene), perceived=perception.scene;
-    if (!runtimeActive(draft,player) || actorForState(draft,player)?.communication !== 'speech') fail();
-    if (ambientVersion===4) {
+    if (!runtimeActive(draft,player) || ambientVersion!==7 && actorForState(draft,player)?.communication !== 'speech') fail();
+    if (ambientVersion===7) {
+      const proof=ordinaryLocalAmbientSpeechSource(action.rawInput,perceived,7);
+      if (!proof || draft.caseRuntime?.occupiedBody || scene.screenAvailable && !authorization.agentDoorOpen
+        || intent.type!=='wait' || !localAmbientPlanSpans(proof,action.playerIntentPlan?.steps,7)
+        || !isDeepStrictEqual(proof[0].performance,action.performance)) fail();
+    } else if (ambientVersion===6) {
+      if (action.playerIntentPlan) {
+        Object.assign(perceived,ordinaryReplyContext(authorization,player,perceived,perception.targetIds,3));
+        if (roomGroupSpeechAudience(authorization,scene).length<3
+          || !localAmbientPlanSpans(ordinaryLocalAmbientSpeechSource(action.rawInput,perceived,6),action.playerIntentPlan.steps,6)) fail();
+      }
+      if (intent.type==='act' && roomGroupSpeechAudience(authorization,scene).length<3) fail();
+      const proof=localWaitRoomQuestionStep(first?.text ?? action.rawInput,perceived,intent.type);
+      if (proof?.type!==intent.type || !isDeepStrictEqual(proof.performance,action.performance)) fail();
+    } else if ([8,9].includes(ambientVersion)) {
+      const proof=guardAftermathVoice(action.rawInput,perceived,ambientVersion);
+      if (!proof || !currentSameRoomGuardAftermath(authorization,player,{allowCompletedProtection:ambientVersion===9}) || !isDeepStrictEqual(acquisitionAudience(draft,player,{delivery:'speech'}),[player])
+        || first?.text!==proof.text || intent.type!=='act' || !isDeepStrictEqual(proof.performance,action.performance)) fail();
+    } else if (ambientVersion===5) {
+      const proof=ownLocalCallCandidate(action.rawInput,perceived);
+      if (!proof || draft.caseRuntime?.occupiedBody || first?.text!==proof.text || intent.type!=='act'
+        || !isDeepStrictEqual(proof.performance,action.performance)) fail();
+    } else if (ambientVersion===4) {
       const audience=roomGroupSpeechAudience(authorization,scene);
       if (action.playerIntentPlan) {
         Object.assign(perceived,ordinaryReplyContext(authorization,player,perceived,perception.targetIds,3));
@@ -1028,7 +1163,7 @@ function beginScene(state, action, { customAct = null, swapAct = null, domainSto
         || !sequenceAudience(draft, player, intent.targetId, scene.roomId)) fail();
     }
   }
-  if (first?.intent.type === 'conversation' && !action.bareReplyRootVersion && !dialogueSequence && !approaches && !readiness && !searchConversation
+  if (first?.intent.type === 'conversation' && !action.bareReplyRootVersion && !dialogueSequence && !approaches && !readiness && !searchConversation && !composition
     && (!liveAddressPresent(draft, scene, first.text, intent, action.roomGroupSpeechVersion) || action.performance.utterance !== intent.playerText)) fail();
   const singleSpeech = v2AddressedSpeech(action);
   if (singleSpeech && !preservesEnactedPlayerSpeech(action.rawInput, action.performance.utterance, intent)
@@ -1084,21 +1219,29 @@ function beginScene(state, action, { customAct = null, swapAct = null, domainSto
   // Restrict it to the acting owner so a private item scan cannot create an
   // unrelated NPC trigger in the same scene admission.
   const events = runtimeDiscoverObjects(draft, `${action.jobId}:objects:root`, { actorIds: [player] }); const deferredEvents = [];
-  if (dialogueSequence) events.push(...sequenceEnactments(draft, action, dialogueSequence, 0,
-    dialogueSequence.version >= 4 ? localSpeechPartAudience(draft, player, scene.roomId, dialogueSequence.parts[0], dialogueSequence)
-      : sequenceAudience(draft, player, intent.targetId, scene.roomId)));
-  else if (intent.operation !== 'vote') {
+  if (dialogueSequence) {
+    if (dialogueSequence.prelude) events.push(causalEnactment(draft, dialogueSequence.prelude.enactment ?? dialogueSequence.prelude.action, player,
+      `gesture:${action.questionKey}:sequence:prelude`, { audienceIds: isLocalPeerDialogueSequence(dialogueSequence.version)
+         ? sequenceAudience(draft, player, dialogueSequence.targetId, scene.roomId) : dialogueSequence.groupIds }));
+    events.push(...sequenceEnactments(draft, action, dialogueSequence, 0,
+      dialogueSequence.version >= 4 ? localSpeechPartAudience(draft, player, scene.roomId, dialogueSequence.parts[0], dialogueSequence)
+        : sequenceAudience(draft, player, intent.targetId, scene.roomId)));
+  } else if (emptyEdge) {
+    events.push({ ...causalEnactment(draft,performance.utterance,player,action.questionKey,{delivery:'speech',audienceIds:[player]}),
+      addresseeIds:[],communication:{kind:'statement'} });
+    events.push(causalEnactment(draft,'附近没有其他人听到。',null,`${action.jobId}:no-local-listener`,{audienceIds:[player]}));
+  } else if (intent.operation !== 'vote') {
     if (action.performanceVersion === 2 && performance.reflection) events.push(causalEnactment(draft,
       performance.reflection, player, `reflection:${action.jobId}`, { delivery: 'reflection', audienceIds: [player] }));
     // The ambient speech slot's causal-validation cue is the act of speaking,
     // not a separate gesture or a second observation.
     if (visualPrelude) events.push(causalEnactment(draft,visualPrelude,player,`visual-prelude:${action.jobId}`));
-    if (performance.action && !localTravel && !(ambient && intent.type === 'act'))
+    if (performance.action && !localTravel && !(ambient && ![5,6,8,9].includes(ambientVersion) && intent.type === 'act'))
        events.push(causalEnactment(draft, performance.action, player, `gesture:${action.jobId}`));
     if (performance.utterance) {
       const delivery = actorForState(draft, player).communication === 'writing' ? 'writing' : 'speech';
       const group = intent.speechScope === 'room';
-      const audienceIds = group || ambientVersion===4 ? roomGroupSpeechAudience(draft, scene)
+      const audienceIds = group || [4,6].includes(ambientVersion) ? roomGroupSpeechAudience(draft, scene)
         : acquisitionAudience(draft, player, { delivery, targetId: intent.targetId });
       if (group && (delivery !== 'speech' || audienceIds.length < 3 || performance.utterance !== intent.playerText)) fail();
       // A room inquiry is one overheard event, not an individual request to
@@ -1109,6 +1252,8 @@ function beginScene(state, action, { customAct = null, swapAct = null, domainSto
       const utterance = { ...causalEnactment(draft, performance.utterance, player, action.questionKey, { delivery,
         audienceIds }), addresseeIds, communication: { kind: communicationKind(performance.utterance) } };
       events.push(utterance);
+      if ([8,9].includes(ambientVersion)) events.push(causalEnactment(draft,'你没有确认看守是否听见。',null,
+        `${action.jobId}:guard-hearing-unconfirmed`,{audienceIds:[player]}));
       if (stageBefore === 'discussion') activeProcedure(draft).statements.push({
         id: `statement-${activeProcedure(draft).statements.length + 1}`, speakerId: player, text: performance.utterance,
         audienceIds: [...utterance.audienceIds],
@@ -1253,6 +1398,29 @@ function settleBoundary(input) {
   const advanced = prefix.interrupted ? { events: [], interrupted: true }
     : advanceCausalTime(draft, Math.max(draft.worldTime, boundary.completesAt), action.jobId, clockOptions);
   const events = [...advanced.events, ...boundary.deferredEvents.filter(event => event.occurredAt <= draft.worldTime)];
+  if (sequence?.fixtureApproach && deliveredSequenceParts === sequence.parts.length) {
+    const step = sequence.fixtureApproach;
+    const current = () => !draft.completed && runtimeActive(draft, player) && stage(draft) === boundary.stageBefore
+      && localFixtureApproach(step.action, playerPerceivedScene(draft, causalPlayerScene(draft)).scene);
+    const expected = { roomId: step.roomId, fixture: step.fixture, inside: step.inside, rising: step.rising };
+    if (!advanced.interrupted && !prefix.interrupted && isDeepStrictEqual(current(), expected)) {
+      if (events.length) publishStage(prefix, events.splice(0), `${action.jobId}:before-fixture`);
+      publishStage(prefix, [causalEnactment(draft, `我试着${step.rising ? '起身，' : ''}在房间内走近${step.fixture}，朝${step.inside ? '里面' : '它'}看去。`, player,
+        `local-fixture-approach:${action.jobId}`)], `${action.jobId}:fixture-approach`);
+      const inspect = advanceCausalTime(draft, draft.worldTime + guardActionSeconds(draft, caseActionSeconds('look')),
+        `${action.jobId}:fixture-look`, clockOptions);
+      events.push(...inspect.events);
+      if (!inspect.interrupted && isDeepStrictEqual(current(), expected)) {
+        events.push(causalEnactment(draft, step.inside ? '我还没有确认里面的情况。' : '我还没有确认更多细节。', player,
+          `local-fixture-observation:${action.jobId}`, { delivery:'action', audienceIds:[player] }));
+      } else stop(prefix, 'world_interrupt');
+    } else if (!advanced.interrupted && !prefix.interrupted) {
+      events.push(causalEnactment(draft, '当前条件下，没能继续靠近查看。', player,
+        `local-fixture-blocked:${action.jobId}`, { delivery:'action', audienceIds:[player] }));
+      stop(prefix, 'world_interrupt');
+    } else stop(prefix, 'world_interrupt');
+    if (prefix.interrupted && prefix.intentSettlement) Object.assign(prefix.intentSettlement, { status:'blocked', code:'world_interrupt' });
+  }
   if (intent.type === 'read' && draft.worldTime >= boundary.completesAt && !draft.completed && runtimeActive(draft, player)
     && ((!advanced.interrupted && stage(draft) === boundary.stageBefore)
       || (draft.worldTime === boundary.completesAt && boundary.stageBefore === 'investigation'
@@ -1284,6 +1452,8 @@ function settleBoundary(input) {
     } else if (causalPlayerScene(draft).permittedDestinations.includes(boundary.destination)) {
       runtimeSetRoom(draft, player, boundary.destination);
       events.push(causalEnactment(draft, `你沿通路来到${roomLabel(boundary.destination)}。`, player, `${action.jobId}:arrival`));
+      if (action.roomSpeechCompositionVersion===2) events.push(causalEnactment(draft,'后续目的地尚未前往；本次只走完这条相邻通路。',null,
+        `${action.jobId}:later-destination-unexecuted`,{audienceIds:[player]}));
     } else events.push(causalEnactment(draft, '通行条件已经改变，脚步停在当前通路前。', player, `${action.jobId}:arrival-blocked`));
   }
   const arrivalGuard = settleGuardBoundary(draft, `${action.jobId}:arrival`); events.push(...arrivalGuard.events);
@@ -1331,6 +1501,9 @@ function settleBoundary(input) {
     events.push(runtimeSettlePose(draft, player, intent, action.rawInput, `pose:${action.jobId}:${player}`));
   }
   if (prefix.intentSettlement) {
+     if (action.ordinaryLocalAmbientSpeechVersion===7 && (advanced.interrupted || draft.completed || draft.worldTime<boundary.completesAt
+       || runtimeRoom(draft,player)!==boundary.roomBefore || !runtimeActive(draft,player)))
+       Object.assign(prefix.intentSettlement,{status:'blocked',code:'world_interrupt'});
     const travelVersion=action.localTravelAttemptVersion;
     if ([1,2].includes(travelVersion) && !action.playerIntentPlan) {
       if (prefix.interrupted || advanced.interrupted || draft.completed || draft.worldTime<boundary.completesAt
@@ -1902,8 +2075,16 @@ function prepareIntentTail(input, action, { final = false, domainStore = null, d
       && (step.condition !== 'passage_permitted' || step.intent.type === 'move' && scene.permittedDestinations.includes(step.intent.destination))
       && (step.condition !== 'item_accepted' || prior.offerId && runtimeItemOfferResult(prefix.draft, prior.offerId) === 'completed');
     const intent = condition ? resolvePlayerPlanStep(prefix.draft, step) : null;
+    if (condition && action.roomSpeechCompositionVersion === 1
+      && (index !== 1 || scene.roomId !== prefix.boundary.roomBefore || intent?.type !== 'move'
+        || roomSpeechCompositionMove(step.text, scene)?.destination !== intent.destination)) {
+      const edge = prefix.draft.entries.length;
+      progress.settlements.push({ index, code: 'operation_unavailable', start: edge, end: edge });
+      progress.stop = { index, kind: 'blocked', code: 'operation_unavailable' };
+      return finish();
+    }
     const ambientVersion=action.ordinaryLocalAmbientSpeechVersion;
-    if (condition && [1,2,3,4].includes(ambientVersion)) {
+    if (condition && [1,2,3,4,6].includes(ambientVersion)) {
       const perception=playerPerceivedScene(prefix.draft,scene), current=perception.scene, player=createdPlayerId(prefix.draft);
       if (ambientVersion===3 && intent?.type==='act') Object.assign(current,ordinaryReplyContext(prefix.draft,player,current,perception.targetIds,3));
       if (!intent || scene.roomId!==prefix.boundary.roomBefore || !runtimeActive(prefix.draft,player)
@@ -1912,7 +2093,9 @@ function prepareIntentTail(input, action, { final = false, domainStore = null, d
             && (intent.type!=='act' || roomGroupSpeechAudience(prefix.draft,scene).length>=3)
           : ambientVersion===3 ? localComposedAmbientStep(step.text,current)?.type===intent.type
             && (intent.type!=='act' || roomGroupSpeechAudience(prefix.draft,scene).length>=3)
-          : ambientVersion===2 ? localAgreementPerformance(step.text,current,intent.type)
+          : ambientVersion===6 ? index===1 && intent.type==='act' && localWaitRoomQuestionStep(step.text,current,'act')
+             && roomGroupSpeechAudience(prefix.draft,scene).length>=3
+           : ambientVersion===2 ? localAgreementPerformance(step.text,current,intent.type)
           : index===1 ? localAmbientSpeech(step.text,current) : localAmbientWait(step.text,current))) {
         const edge=prefix.draft.entries.length;
         progress.settlements.push({index,code:'operation_unavailable',start:edge,end:edge});
@@ -2011,8 +2194,9 @@ function prepareIntentTail(input, action, { final = false, domainStore = null, d
     }
     const performance = action.playerPerformances?.find(row => row.index === index)?.performance;
     if (!performance) return { ...finish(), next: { index, intent, text: step.text, scene } };
+    if (action.roomSpeechCompositionVersion === 1 && !isDeepStrictEqual(performance, { action: '我试着沿当前通路前往。' })) fail();
     const start = prefix.draft.entries.length;
-    const { playerIntentPlan, playerPerformances, actionOutcome, directorEventDue, omittedNarrationParagraphs, bareReplyRootVersion, cellDoorAttemptVersion, roomGroupSpeechVersion, ordinaryLocalLookOutcomeVersion, ordinaryMoveVisualPreludeVersion, ...single } = action;
+    const { playerIntentPlan, playerPerformances, actionOutcome, directorEventDue, omittedNarrationParagraphs, bareReplyRootVersion, cellDoorAttemptVersion, roomGroupSpeechVersion, roomSpeechCompositionVersion, ordinaryLocalLookOutcomeVersion, ordinaryMoveVisualPreludeVersion, ...single } = action;
     const stepAction = { ...single, jobId: `${action.jobId}:step:${index}`, rawInput: step.text, intent, performance,
       ...(intent.speechScope === 'room' ? { roomGroupSpeechVersion } : {}),
        ...ordinaryLocalVisualActionPins({ordinaryLocalLookOutcomeVersion,ordinaryMoveVisualPreludeVersion},step.text,[{text:step.text,intent}]),

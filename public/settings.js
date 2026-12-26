@@ -1127,9 +1127,12 @@
     presetSelect.append(option('', '新建预设 / 未保存'));
     view.presets.forEach(preset => presetSelect.append(option(preset.id, `${preset.name}${preset.id === view.activePresetId ? ' · 当前激活' : ''}`)));
     presetSelect.value = draft.id || '';
+    ui.presetSelect = presetSelect;
     presetSelect.addEventListener('change', () => {
-      if (discardAllowed()) loadPreset(presetSelect.value);
-      else presetSelect.value = draft.id || '';
+      if (!discardAllowed()) { presetSelect.value = draft.id || ''; return; }
+      const keepFocus = compactSettings?.matches && document.activeElement === presetSelect;
+      loadPreset(presetSelect.value);
+      if (keepFocus) ui.presetSelect.focus({ preventScroll: true });
     });
     toolbar.append(field('编辑预设', presetSelect), button('新建预设', () => {
       if (discardAllowed()) loadPreset(null);
@@ -1287,6 +1290,27 @@
     window.dispatchEvent(new CustomEvent('manosaba-settings-rendered'));
   }
 
+  const compactSettings = window.matchMedia?.('(max-width: 720px), (max-width: 1024px) and (max-height: 540px), (max-width: 1280px) and (pointer: coarse)');
+
+  function fitSettingsViewport() {
+    const viewport = window.visualViewport;
+    if (!dialog.open) return;
+    if (!compactSettings?.matches || !viewport || viewport.scale !== 1 || viewport.height >= window.innerHeight) {
+      dialog.style.removeProperty('--ms-view-top');
+      dialog.style.removeProperty('--ms-view-height');
+      return;
+    }
+    dialog.style.setProperty('--ms-view-top', `${viewport.offsetTop}px`);
+    dialog.style.setProperty('--ms-view-height', `${viewport.height}px`);
+    const active = document.activeElement;
+    if (!active?.matches('.ms-input:not([type=checkbox])') || !dialog.contains(active)) return;
+    const field = active.getBoundingClientRect();
+    const header = root.querySelector('.ms-header');
+    if (field.top < (header ? header.getBoundingClientRect().bottom : dialog.getBoundingClientRect().top) || field.bottom > dialog.getBoundingClientRect().bottom) {
+      active.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }
+
   function initialize() {
     dialog = document.getElementById('options-dialog');
     root = document.getElementById('options-root');
@@ -1301,8 +1325,17 @@
       stylesheet.dataset.manosabaSettingsCss = 'true';
       document.head.append(stylesheet);
     }
+    const viewport = globalThis.visualViewport;
+    if (viewport) {
+      viewport.addEventListener('resize', fitSettingsViewport);
+      viewport.addEventListener('scroll', fitSettingsViewport);
+      compactSettings?.addEventListener('change', fitSettingsViewport);
+      dialog.addEventListener('focusin', fitSettingsViewport);
+    }
     dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
     dialog.addEventListener('close', () => {
+      dialog.style?.removeProperty('--ms-view-top');
+      dialog.style?.removeProperty('--ms-view-height');
       clearDeveloperInspection();
       if (draft) draft.nodes.forEach(node => { delete node.key; });
       draft = null;
@@ -1321,7 +1354,10 @@
   window.openModelSettings = function openModelSettings() {
     if (opening) return opening;
     initialize();
-    if (dialog.open) { dialog.focus(); return Promise.resolve(); }
+    if (dialog.open) {
+      if (!document.activeElement || !dialog.contains(document.activeElement)) dialog.focus();
+      return Promise.resolve();
+    }
     root.replaceChildren();
     const loading = element('p', 'ms-loading', '正在加载选项设置…');
     const dismiss = button('关闭', () => { if (!busy) dialog.close(); }, 'ms-secondary');

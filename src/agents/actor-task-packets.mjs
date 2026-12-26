@@ -103,11 +103,14 @@ export function playerPerformanceTaskData(state, plan, rawInput, intent, scene, 
   const deliveryInput = sequence?.rawInput ?? rawInput;
   const addressPin = { ...([1, 2, 3].includes(plan.ordinaryAddressVersion) ? { ordinaryAddressVersion: plan.ordinaryAddressVersion } : {}),
     ...(plan.roomGroupSpeechVersion === 1 && intent.speechScope === 'room' ? { roomGroupSpeechVersion: 1 } : {}),
+    ...([1,2].includes(plan.roomSpeechCompositionVersion) ? { roomSpeechCompositionVersion: plan.roomSpeechCompositionVersion } : {}),
      ...([1,2,3].includes(plan.ordinaryLocalApproachVersion) ? { ordinaryLocalApproachVersion: plan.ordinaryLocalApproachVersion } : {}),
      ...(plan.localApproachHostPerformanceVersion === 1 ? { localApproachHostPerformanceVersion: 1 } : {}),
-     ...([1,2,3,4].includes(plan.ordinaryLocalAmbientSpeechVersion) ? { ordinaryLocalAmbientSpeechVersion: plan.ordinaryLocalAmbientSpeechVersion } : {}),
+     ...([1,2,3,4,5,6,7,8,9].includes(plan.ordinaryLocalAmbientSpeechVersion) ? { ordinaryLocalAmbientSpeechVersion: plan.ordinaryLocalAmbientSpeechVersion } : {}),
      ...(plan.ordinaryLocalSearchConversationVersion === 1 ? { ordinaryLocalSearchConversationVersion: 1 } : {}) };
   return { rawInput: deliveryInput, intent, scene, ...addressPin, ...(sequence ?? {}), ...(authoredMagic ? { authoredMagic } : {}),
+    ...(plan.playerControl?.parts.some(part => part.performance.utterance && part.text === rawInput)
+      ? { publicSpeechVersion: 1 } : {}),
     ...(plan.openActionVersion === 1 && intent.type === 'act' ? { openActionVersion: 1 } : {}),
     ...([2, 3].includes(plan.visualPerformanceGuidanceVersion) && visual ? { visualPerformanceSystemVersion: 2 } : {}),
     ...(plan.visualPerformanceGuidanceVersion === 3 && intent.type === 'conversation' ? { conversationPerformanceSystemVersion: 1 } : {}),

@@ -161,6 +161,51 @@
   #options-root .ms-node, #options-root .ms-advanced { padding: 13px; }
   #options-root .ms-footer .ms-button, #options-root .ms-prompt-actions .ms-button { flex: 1 1 auto; }
 }
+@media (max-width: 720px), (max-width: 1024px) and (max-height: 540px), (max-width: 1280px) and (pointer: coarse) {
+  #options-dialog.ms-dialog {
+    --ms-gutter: 8px;
+    --ms-safe-top: max(var(--ms-gutter), env(safe-area-inset-top, 0px));
+    --ms-safe-bottom: max(var(--ms-gutter), env(safe-area-inset-bottom, 0px));
+    position: fixed;
+    inset: calc(var(--ms-view-top, 0px) + var(--ms-safe-top)) max(var(--ms-gutter), env(safe-area-inset-right, 0px)) auto max(var(--ms-gutter), env(safe-area-inset-left, 0px));
+    width: auto;
+    max-height: calc(100vh - var(--ms-safe-top) - var(--ms-safe-bottom));
+    max-width: min(1120px, var(--pane-width, 100%));
+    max-height: min(var(--pane-height, 100dvh), calc(var(--ms-view-height, 100dvh) - var(--ms-safe-top) - var(--ms-safe-bottom)));
+    margin-block: 0;
+    font-size: 16px;
+    border-radius: 14px;
+    scroll-padding-block: 76px 12px;
+  }
+  #options-root { padding: 0 14px 14px; }
+  #options-root [hidden] { display: none !important; }
+  #options-root .ms-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    gap: 8px;
+    margin: 0 -14px 14px;
+    padding: 6px 14px;
+    background: var(--ms-background);
+    border-bottom: 1px solid var(--ms-border);
+  }
+  #options-root .ms-header .ms-eyebrow { display: none; }
+  #options-root .ms-header .ms-button { flex: none; }
+  #options-root .ms-columns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 12px; }
+  #options-root .ms-toolbar { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #options-root .ms-section-heading { flex-wrap: wrap; gap: 8px; }
+  #options-root .ms-node, #options-root .ms-advanced, #options-root .ms-runtime-settings { padding: 12px; }
+  #options-root :is(.ms-input, .ms-button, .ms-label, .ms-hint, h4, .ms-notice p, .ms-log-directory, .ms-status, .ms-prompt-source, .ms-prompt-status, .ms-prompt-text, .ms-trace-summary, .ms-trace-text, .ms-context-warning) {
+    font-size: 1em;
+    overflow-wrap: anywhere;
+  }
+  #options-root :is(.ms-input, .ms-button, .ms-check-field, summary) { min-height: 44px; }
+  #options-root .ms-button { min-width: 44px; max-width: 100%; }
+  #options-root .ms-check-field .ms-label { font-size: 1em; }
+  #options-root summary { padding-block: 10px; }
+  #options-root .ms-footer .ms-button, #options-root .ms-prompt-actions .ms-button { flex: 1 1 auto; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #options-root .ms-button, #options-root .ms-input { transition: none; }
   #options-dialog.ms-dialog::backdrop { backdrop-filter: none; }

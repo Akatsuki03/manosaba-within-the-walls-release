@@ -4,11 +4,12 @@ import { adjudicationPolicy, validateRunBoundary } from '../content/effective-ru
 import { PUBLICATION_RUNTIME_REVISION } from '../scenes/ordinary-publication31.mjs';
 import { CAPACITY_RUNTIME_REVISION } from '../content/ordinary-capacity30.mjs';
 import { KNOWN_TARGET_RUNTIME_REVISION } from '../content/relationship-context-policy.mjs';
-import { supportsOpenPlayerAction } from './open-player-action.mjs';
-import { projectLocalSpeechCandidate, projectObservedOrientationCandidate, projectOrdinaryRoomShiftCandidate, validateCommunicationPlan, proveReadinessHostIntent, readinessApproachPlan, openOrientationHostPlan } from './communication-selection30.mjs';
+import { deferredOpenActionOffset, supportsOpenActionDeferral, supportsOpenPlayerAction } from './open-player-action.mjs';
+import { projectLocalSpeechCandidate, projectObservedOrientationCandidate, projectOrdinaryRoomShiftCandidate, validateCommunicationPlan, proveReadinessHostIntent, readinessApproachPlan, openOrientationHostPlan, waitRoomQuestionHostPlan, standaloneWaitHostPlan, localGroupContinuationPlan } from './communication-selection30.mjs';
 import { localConditionalWaitSource, localConditionalWaitPlan } from './player-address-resolution.mjs';
 import { localTravelAttemptSource, localTravelAttemptPlan } from './player-address-resolution.mjs';
-import { localSearchConversationDomain, localAmbientSpeechDomain, ordinaryLocalAmbientSpeechSource, localApproachDomain, ordinaryLocalApproachSource, observedOrientationSequenceDomain, localPointReplySequenceDomain, ordinaryDialogueSequence, ordinaryLocalSpeechSource, ordinaryRoomShiftSource } from './player-address-resolution.mjs';
+import { roomSpeechCompositionPlan, roomSpeechCompositionSource } from './room-speech-composition.mjs';
+import { localSearchConversationDomain, localAmbientSpeechDomain, ordinaryLocalAmbientSpeechSource, localApproachDomain, ordinaryLocalApproachSource, observedOrientationSequenceDomain, localPointReplySequenceDomain, ordinaryDialogueSequence, ordinaryLocalSpeechSource, ordinaryRoomShiftSource, isLocalComposedDialogueSequence, ORDINARY_DIALOGUE_SEQUENCE_VERSIONS } from './player-address-resolution.mjs';
 import { TRUSTED_COMMUNICATION_RUNTIME_REVISION } from '../content/relationship-context-policy.mjs';
 import {SOURCE_ACQUISITION_RUNTIME_REVISION} from '../content/relationship-context-policy.mjs';
 import {SCREEN_BROADCAST_RUNTIME_REVISION} from '../content/relationship-context-policy.mjs';
@@ -76,7 +77,7 @@ export function buildServiceTaskContext(input) {
   if (input.version === 5 || input.slot === SOFT_SLOT) return buildCooperativeRephraseContext(input);
   if (input.version === 4 || input.slot === INITIAL_BOUNDARY_REVIEW_SLOT) return buildInitialBoundaryReviewContext(input);
   record(input.data, [...dataFields, ...([6, 7].includes(input.version) ? ['ordinarySources', 'ordinarySourceSelection', 'acquisitionGuidance'] : []),
-    ...(input.version === 7 ? ['authoredMagic', 'openActionVersion', 'ordinaryAddressVersion', 'roomGroupSpeechVersion', 'ordinaryDialogueSequenceVersion', 'ordinaryLocalApproachVersion', 'localReadinessHostIntentVersion', 'localTravelAttemptVersion', 'localConditionalWaitVersion', 'ordinaryLocalAmbientSpeechVersion', 'ordinaryLocalSearchConversationVersion'] : [])], ['viewpointActorId', 'rawInput', 'scene', 'contractVersion', 'dialogueContextVersion', 'initialRunPolicy']);
+    ...(input.version === 7 ? ['authoredMagic', 'openActionVersion', 'openActionDeferralVersion', 'lastCompletedPublicEvent', 'ordinaryAddressVersion', 'roomGroupSpeechVersion', 'roomSpeechCompositionVersion', 'ordinaryDialogueSequenceVersion', 'ordinaryLocalApproachVersion', 'localReadinessHostIntentVersion', 'localTravelAttemptVersion', 'localConditionalWaitVersion', 'ordinaryLocalAmbientSpeechVersion', 'ordinaryLocalSearchConversationVersion'] : [])], ['viewpointActorId', 'rawInput', 'scene', 'contractVersion', 'dialogueContextVersion', 'initialRunPolicy']);
   const relationship = relationshipContextPin(input).relationshipContextVersion === 1
     ? relationshipPacketPolicy(input, input.data.initialRunPolicy) : {};
   const soft = hasSoftRuntime(relationship.executionRevision?.revisionId);
@@ -88,20 +89,31 @@ export function buildServiceTaskContext(input) {
   record(input.scope, ['principalId', 'branchId', 'generation', 'revision']);
   if (input.scope.principalId !== WORLD_SERVICE_PRINCIPAL) fail();
   record(input.data, [...dataFields, ...([6, 7].includes(input.version) ? ['ordinarySources', 'ordinarySourceSelection', 'acquisitionGuidance'] : []),
-    ...(input.version === 7 ? ['authoredMagic', 'openActionVersion', 'ordinaryAddressVersion', 'roomGroupSpeechVersion', 'ordinaryDialogueSequenceVersion', 'ordinaryLocalApproachVersion', 'localReadinessHostIntentVersion', 'localTravelAttemptVersion', 'localConditionalWaitVersion', 'ordinaryLocalAmbientSpeechVersion', 'ordinaryLocalSearchConversationVersion'] : [])], ['viewpointActorId', 'rawInput', 'scene', 'contractVersion', 'dialogueContextVersion', 'initialRunPolicy']);
+    ...(input.version === 7 ? ['authoredMagic', 'openActionVersion', 'openActionDeferralVersion', 'lastCompletedPublicEvent', 'ordinaryAddressVersion', 'roomGroupSpeechVersion', 'roomSpeechCompositionVersion', 'ordinaryDialogueSequenceVersion', 'ordinaryLocalApproachVersion', 'localReadinessHostIntentVersion', 'localTravelAttemptVersion', 'localConditionalWaitVersion', 'ordinaryLocalAmbientSpeechVersion', 'ordinaryLocalSearchConversationVersion'] : [])], ['viewpointActorId', 'rawInput', 'scene', 'contractVersion', 'dialogueContextVersion', 'initialRunPolicy']);
   if (input.data.contractVersion !== (admission ? 9 : soft ? 8 : intentPlan ? 5 : 4) || input.data.dialogueContextVersion !== 1) fail();
+  if (Object.hasOwn(input.data, 'lastCompletedPublicEvent')) {
+    const event = record(input.data.lastCompletedPublicEvent, ['version', 'kind']);
+    if (relationship.executionRevision?.revisionId !== EVENT_DIRECTOR_RUNTIME_REVISION
+      || event.version !== 1 || event.kind !== 'broadcast') fail();
+  }
   if (Object.hasOwn(input.data, 'ordinaryAddressVersion') && (![1, 2, 3].includes(input.data.ordinaryAddressVersion)
     || relationship.executionRevision?.revisionId !== EVENT_DIRECTOR_RUNTIME_REVISION)) fail();
   if (Object.hasOwn(input.data, 'openActionVersion') && (input.data.openActionVersion !== 1
     || !supportsOpenPlayerAction(relationship.executionRevision?.revisionId))) fail();
   if (Object.hasOwn(input.data, 'roomGroupSpeechVersion') && (input.data.roomGroupSpeechVersion !== 1
     || input.data.ordinaryAddressVersion !== 3 || relationship.executionRevision?.revisionId !== EVENT_DIRECTOR_RUNTIME_REVISION)) fail();
-  if (Object.hasOwn(input.data, 'ordinaryDialogueSequenceVersion') && (![1, 2, 3, 4, 5, 6, 7, 8].includes(input.data.ordinaryDialogueSequenceVersion)
+  if (Object.hasOwn(input.data, 'roomSpeechCompositionVersion') && (![1,2].includes(input.data.roomSpeechCompositionVersion)
+     || input.version !== 7 || input.data.ordinaryAddressVersion!==3 || relationship.executionRevision?.revisionId!==EVENT_DIRECTOR_RUNTIME_REVISION
+     || input.data.roomGroupSpeechVersion !== (input.data.roomSpeechCompositionVersion===1 ? 1 : undefined) || input.data.ordinaryDialogueSequenceVersion !== undefined
+    || requiresInitialBoundaryReview(adjudicationPolicy(input.data)) || !roomSpeechCompositionSource(input.data.rawInput,input.data.scene,input.data.roomSpeechCompositionVersion))) fail();
+  if (Object.hasOwn(input.data, 'ordinaryDialogueSequenceVersion') && (!ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(input.data.ordinaryDialogueSequenceVersion)
     || input.data.ordinaryAddressVersion !== 3 || relationship.executionRevision?.revisionId !== EVENT_DIRECTOR_RUNTIME_REVISION)) fail();
   if (input.data.ordinaryDialogueSequenceVersion === 3 && (Object.hasOwn(input.data, 'roomGroupSpeechVersion')
     || !ordinaryRoomShiftSource(input.data.rawInput, input.data.scene))) fail();
   if (input.data.ordinaryDialogueSequenceVersion === 4 && (input.data.roomGroupSpeechVersion !== 1
     || !ordinaryLocalSpeechSource(input.data.rawInput, input.data.scene))) fail();
+  if (isLocalComposedDialogueSequence(input.data.ordinaryDialogueSequenceVersion) && (input.version !== 7
+    || requiresInitialBoundaryReview(adjudicationPolicy(input.data)) || !localGroupContinuationPlan(input.data))) fail();
   if (input.data.ordinaryDialogueSequenceVersion === 5 && (Object.hasOwn(input.data, 'roomGroupSpeechVersion')
     || !observedOrientationSequenceDomain(input.data.rawInput))) fail();
   if (input.data.ordinaryDialogueSequenceVersion === 6 && (Object.hasOwn(input.data, 'roomGroupSpeechVersion')
@@ -117,7 +129,7 @@ export function buildServiceTaskContext(input) {
     || input.data.ordinaryAddressVersion !== 3 || input.data.openActionVersion !== 1 || input.data.roomGroupSpeechVersion !== undefined
     || input.data.ordinaryLocalApproachVersion !== undefined || input.data.ordinaryLocalAmbientSpeechVersion !== undefined
     || input.data.ordinaryDialogueSequenceVersion !== 1 || !localSearchConversationDomain(input.data.rawInput))) fail();
-  if (Object.hasOwn(input.data, 'ordinaryLocalAmbientSpeechVersion') && (![1,2,3,4].includes(input.data.ordinaryLocalAmbientSpeechVersion)
+  if (Object.hasOwn(input.data, 'ordinaryLocalAmbientSpeechVersion') && (![1,2,3,4,5,6,7,8,9].includes(input.data.ordinaryLocalAmbientSpeechVersion)
     || input.data.ordinaryAddressVersion !== 3 || input.data.openActionVersion !== 1 || input.data.roomGroupSpeechVersion !== undefined
     || input.data.ordinaryLocalApproachVersion !== undefined || input.data.ordinaryDialogueSequenceVersion !== 1
     || !localAmbientSpeechDomain(input.data.rawInput,input.data.ordinaryLocalAmbientSpeechVersion)
@@ -132,8 +144,14 @@ export function buildServiceTaskContext(input) {
     || !Array.isArray(input.data.scene.nearby) || !Array.isArray(input.data.scene.adjacent))) fail();
   const policy = assertInitialRunPolicy(input.data.initialRunPolicy);
   validateRunBoundary(input.data, relationship.executionRevision?.revisionId);
-  if (input.data.ordinaryLocalAmbientSpeechVersion===4 && (!isHostBoundInitialIntent(input)
-    || input.data.authoredMagic!==undefined || requiresInitialBoundaryReview(adjudicationPolicy(input.data)))) fail();
+  if (Object.hasOwn(input.data, 'openActionDeferralVersion') && (!supportsOpenActionDeferral(input.data)
+    || deferredOpenActionOffset(input.data.rawInput) === undefined || input.data.roomGroupSpeechVersion !== undefined
+    || input.data.ordinaryDialogueSequenceVersion !== undefined || input.data.ordinaryLocalApproachVersion !== undefined
+    || input.data.ordinaryLocalAmbientSpeechVersion !== undefined || input.data.ordinaryLocalSearchConversationVersion !== undefined
+    || input.data.localTravelAttemptVersion !== undefined || input.data.localConditionalWaitVersion !== undefined)) fail();
+  if ([4,5,6,7,8,9].includes(input.data.ordinaryLocalAmbientSpeechVersion) && (!isHostBoundInitialIntent(input)
+    || [4,6,7].includes(input.data.ordinaryLocalAmbientSpeechVersion) && input.data.authoredMagic!==undefined
+    || requiresInitialBoundaryReview(adjudicationPolicy(input.data)))) fail();
   if (Object.hasOwn(input.data,'localReadinessHostIntentVersion') && (!isHostBoundReadinessIntent(input)
     || input.data.ordinaryLocalApproachVersion!==3 || requiresInitialBoundaryReview(adjudicationPolicy(input.data))
     || !proveReadinessHostIntent(input.data))) fail();
@@ -185,8 +203,11 @@ export function hostBoundReadinessIntent(context) {
 
 export const isHostBoundInitialIntent = packet => isHostBoundReadinessIntent(packet) || packet?.version===7
   && packet.role==='world_adjudicator' && packet.slot==='intent'
-  && ([7,8].includes(packet.data?.ordinaryDialogueSequenceVersion) || packet.data?.ordinaryLocalAmbientSpeechVersion===4 || [1,2].includes(packet.data?.localTravelAttemptVersion) || packet.data?.localConditionalWaitVersion===1);
+  && ([1,2].includes(packet.data?.roomSpeechCompositionVersion) || [7,8].includes(packet.data?.ordinaryDialogueSequenceVersion) || isLocalComposedDialogueSequence(packet.data?.ordinaryDialogueSequenceVersion) || [4,5,6,7,8,9].includes(packet.data?.ordinaryLocalAmbientSpeechVersion) || [1,2].includes(packet.data?.localTravelAttemptVersion) || packet.data?.localConditionalWaitVersion===1);
 function initialHostPlan(packet) {
+  if ([1,2].includes(packet.data.roomSpeechCompositionVersion))
+     return roomSpeechCompositionPlan(roomSpeechCompositionSource(packet.data.rawInput,packet.data.scene,packet.data.roomSpeechCompositionVersion));
+  if (isLocalComposedDialogueSequence(packet.data.ordinaryDialogueSequenceVersion)) return localGroupContinuationPlan(packet.data);
   if ([7,8].includes(packet.data.ordinaryDialogueSequenceVersion)) {
     const {rawInput,scene,ordinaryDialogueSequenceVersion:version}=packet.data, proof=ordinaryDialogueSequence(rawInput,scene,undefined,version);
     const summary=version===8 ? '回应当前同室的对话者，望向本地楼梯，再说出原提议。' : '向当前同室问话者回应，看向对方，再说出原提议。';
@@ -197,6 +218,18 @@ function initialHostPlan(packet) {
     return localConditionalWaitPlan(localConditionalWaitSource(packet.data.rawInput,packet.data.scene,packet.data.viewpointActorId));
   if ([1,2].includes(packet.data.localTravelAttemptVersion))
     return localTravelAttemptPlan(localTravelAttemptSource(packet.data.rawInput,packet.data.scene,packet.data.localTravelAttemptVersion,packet.data.viewpointActorId));
+  if (packet.data.ordinaryLocalAmbientSpeechVersion===7)
+    return standaloneWaitHostPlan(ordinaryLocalAmbientSpeechSource(packet.data.rawInput,packet.data.scene,7));
+  if (packet.data.ordinaryLocalAmbientSpeechVersion===6)
+    return waitRoomQuestionHostPlan(ordinaryLocalAmbientSpeechSource(packet.data.rawInput,packet.data.scene,6));
+  if ([5,8,9].includes(packet.data.ordinaryLocalAmbientSpeechVersion)) {
+    const version=packet.data.ordinaryLocalAmbientSpeechVersion;
+    const [proof]=ordinaryLocalAmbientSpeechSource(packet.data.rawInput,packet.data.scene,version);
+    const summary=version===9 ? '朝刚才的方向望去，让双手露着并说出原话。'
+      : version===8 ? '留在原地，朝刚才的方向望去并说出原话。' : '在原处喊出自己的原话，不指定交谈对象。';
+    return {type:'plan',route:'steps',summary,activitySelection:{kind:'ordinary'},
+      steps:[{text:proof.text,condition:'always',intent:{type:proof.type,summary}}]};
+  }
   return isHostBoundReadinessIntent(packet) ? readinessApproachPlan(proveReadinessHostIntent(packet.data))
     : openOrientationHostPlan(ordinaryLocalAmbientSpeechSource(packet.data.rawInput,packet.data.scene,4));
 }

@@ -19,6 +19,7 @@ import { mountExecutionSeal } from './execution-seal.mjs';
 import { mountDicePanel } from './dice-panel.mjs';
 import { mountCaseItemControls } from './case-item-controls.mjs';
 import { mountPhoneBallot, phoneBallotChoices } from './phone-ballot.mjs';
+import { mountMobileControls } from './mobile-controls.mjs';
 
 // Title BGM: gDie Divil JIO; no story request is needed to select it.
 const TITLE_BGM = Object.freeze({ id: 'd1-21', loop: true, durationSec: 227.613 });
@@ -26,6 +27,7 @@ const bgmPlayer = mountBgmPlayer(document);
 bgmPlayer.setTrack(TITLE_BGM);
 
 const $ = (id) => document.getElementById(id);
+const compactLayout = typeof mountMobileControls === 'function' ? mountMobileControls(document) : null;
 let explicitAttempt;
 let state; let csrfToken; let busy = false; let pendingAction; let pendingRegeneration; let pendingBookAction; let saveLoadMode = 'load';
 const testimonyDraft = typeof createTestimonyDraft === 'function' ? createTestimonyDraft() : undefined;
@@ -165,6 +167,7 @@ function applyRuntimeOptions(options) {
   if (!runtimeOptions.debug) { clientEvents = []; clearTimeout(clientLogTimer); clientLogTimer = undefined; }
   $('suggestions').dataset.directSend = String(runtimeOptions.directSendSuggestions);
   $('input-help').textContent = `Enter 发送 · Shift + Enter 换行 · 快捷选项：${runtimeOptions.directSendSuggestions ? '点击直接发送' : '点击填入后手动发送'}`;
+  if (typeof syncPlayerControlHelp === 'function') syncPlayerControlHelp();
 }
 let runtimeOptionsChanged = false;
 window.addEventListener('manosaba-options-changed', event => { runtimeOptionsChanged = true; applyRuntimeOptions(event.detail); });
@@ -513,17 +516,38 @@ function renderStoryPanels(view) {
   renderCaseUI(view);
   if ($('save-current-desc')) $('save-current-desc').textContent = `${view.location} · ${view.phaseLabel || labels[view.phase] || view.phase} · 故事时钟 ${time}:${String(view.clock?.second ?? seconds % 60).padStart(2, '0')}（第 ${view.turns?.length || 0} 层行动）`;
   updateWitchBook(view);
-  $('suggestions').replaceChildren();
-  for (const text of view.suggestions || []) {
-    // The book owns the evidence picker; keep raw host suggestions in the view
-    // for authority checks, but don't flood the dialogue composer with them.
-    if (view.trial?.stage === 'discussion' && (view.evidence || []).some(item => text === `出示${item.name}` || text === `出示${item.id}`)) continue;
-    const button = element('button', text); button.type = 'button';
-    button.addEventListener('click', () => chooseSuggestion(text));
-    $('suggestions').append(button);
-  }
+  renderActionSuggestions(view);
   $('completion').hidden = !view.completed;
   $('completion').textContent = episode ? `${episode.summary} 本段故事已结束。` : '本段故事已结束。可读取存档或回溯之前的行动。';
+}
+function playerControlOptions(view) {
+  const catalog = view?.actionCatalog;
+  if (catalog?.version !== 2 || !Array.isArray(catalog.options)) return undefined;
+  const byLabel = new Map();
+  for (const option of catalog.options) {
+    if (!option?.label || !/^[0-9a-f]{32}$/u.test(option.optionId)) continue;
+    const previous = byLabel.get(option.label);
+    if (previous === undefined) byLabel.set(option.label, option);
+    else if (previous?.optionId !== option.optionId) byLabel.set(option.label, null);
+  }
+  return byLabel;
+}
+function renderActionSuggestions(view) {
+  const suggestions = $('suggestions'), options = playerControlOptions(view);
+  suggestions.replaceChildren();
+  const labels = view.suggestions || [];
+  const texts = options ? [...new Set([...labels, ...[...options].filter(([, option]) => option).map(([label]) => label)])] : labels;
+  for (const text of texts) {
+    // The book owns the evidence picker; keep raw host suggestions in the view.
+    if (view.trial?.stage === 'discussion' && (view.evidence || []).some(item => text === `出示${item.name}` || text === `出示${item.id}`)) continue;
+    const button = element('button', text); button.type = 'button';
+    const option = options?.get(text);
+    if (option) {
+      button.dataset.optionId = option.optionId;
+      button.addEventListener('click', event => { if (event.detail <= 1) choosePlayerControl(option, view); });
+    } else button.addEventListener('click', () => chooseSuggestion(text));
+    suggestions.append(button);
+  }
 }
 function supportedProcedure(view) { return ['case-1', 'case-1-execution-test'].includes(view?.scenarioId) || ['causal', 'case-one'].includes(view?.procedureKind); }
 function renderCaseUI(view) {
@@ -616,6 +640,14 @@ function restorePendingAction(view) {
   if (generation !== view.generation || !Number.isSafeInteger(generation) || !Number.isSafeInteger(runtime.expectedRevision) || runtime.expectedRevision < 0
     || typeof runtime.requestId !== 'string' || !runtime.requestId || runtime.requestId.length > 160
     || typeof runtime.text !== 'string' || !runtime.text.trim() || runtime.text.length > 2000) return;
+  if (runtime.playerInput !== undefined) {
+    const input = structuredPlayerInput(runtime.playerInput);
+    if (input && runtime.requestId !== stalePlayerControlId) {
+      pendingAction = makePlayerControlRequest(input, { ...runtime, expectedGeneration: generation });
+      explicitAttempt = undefined;
+    }
+    return;
+  }
   const recoveringScene = runtime.sceneRecoveryAvailable === true;
   const text = recoveringScene ? runtime.text : runtime.text.trim();
   // Public runtime metadata is enough to recover a request after a refresh;
@@ -641,7 +673,11 @@ function showAgentStatus(view) {
         : '';
   const failure = runtime?.status === 'failed' ? safeFailureSummary(Object.getOwnPropertyDescriptor(runtime, 'failure')?.value) : undefined;
   if (failure) status = `${regeneration ? '这一轮重新生成未完成，原正文和进度保持不变。请点击原楼层的「重新生成这一轮」并确认后手动续接。' : '上次行动未完成，输入与请求编号已保留。'} ${failureSummaryText(failure)} ${failureRetryHint(failure)}`;
-  $('message').textContent = status;
+  $('message').textContent = runtime?.playerInput?.version === 2 && status
+    ? structuredSceneRecovery(pendingAction, view)
+      ? '原请求可手动续写旁白一次，保留已结算内容；不会自动重试。'
+      : '上次提交的行动或原话尚未结算；不会自动重试。'
+    : status;
   $('title-message').textContent = status;
 }
 // A published action result is a fixed finite projection. Missing, unknown or
@@ -838,6 +874,7 @@ function setBusy(value) {
   $('mode-save-btn').disabled = blocked; $('mode-load-btn').disabled = loadBlocked;
   $('action').disabled = blocked || executionLocked || !state || !!state.completed;
   for (const b of $('suggestions').children) b.disabled = blocked || regenerationLocked || executionLocked || !!state?.completed;
+  if (typeof syncPlayerControls === 'function') syncPlayerControls();
   const dialogOpen = !!document.querySelector?.('dialog[open]');
   const runtime = state?.agentRuntime;
   const jobLocked = ['pending', 'running', 'failed'].includes(runtime?.status);
@@ -1024,7 +1061,154 @@ $('run-policy-form')?.addEventListener('submit', async event => {
     status.textContent = runPolicyErrors[error.code] || '未能确认结果。草稿已保留；可用相同内容再试。';
   } finally { runPolicyBusy = false; updateRunPolicyDialog(); }
 });
+let playerControlSelection, stalePlayerControlId;
+function playerControlScopeMatches(selection, view) {
+  return selection?.generation === view?.generation && selection?.revision === view?.revision;
+}
+function structuredPlayerInput(input) {
+  if (input?.version !== 2) return undefined;
+  const { action, expression, order } = input;
+  if (!action && !expression) return undefined;
+  if (action && !/^[0-9a-f]{32}$/u.test(action.optionId)) return undefined;
+  if (expression && (expression.type !== 'speech' || typeof expression.text !== 'string' || !expression.text.trim()
+    || expression.text.length > 1400 || /[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(expression.text))) return undefined;
+  if (action && expression ? !['before', 'after'].includes(order) : order !== undefined) return undefined;
+  return { version: 2, ...(action ? { action: { optionId: action.optionId } } : {}),
+    ...(expression ? { expression: { type: 'speech', text: expression.text } } : {}), ...(order ? { order } : {}) };
+}
+function makePlayerControlRequest(input, { requestId, expectedGeneration, expectedRevision, text }, consumeSpeech = false) {
+  return Object.defineProperties({ ...input, requestId, expectedGeneration, expectedRevision }, {
+    text: { value: text }, consumeSpeech: { value: consumeSpeech },
+  });
+}
+function structuredSceneRecovery(request, view = state) {
+  const runtime = view?.agentRuntime;
+  if (request?.version !== 2 || view?.exampleId !== 'agent' || runtime?.status !== 'failed'
+    || runtime.sceneRecoveryAvailable !== true || runtime.operation === 'regenerate' || runtime.canRetry === false
+    || runtime.newAttemptOf !== undefined || runtime.ordinaryAttemptExpired === true
+    || !runtime.requestId || runtime.requestId !== request.requestId || request.text !== runtime.text
+    || runtime.expectedGeneration !== view.generation || runtime.expectedGeneration !== request.expectedGeneration
+    || runtime.expectedRevision !== view.revision || runtime.expectedRevision !== request.expectedRevision) return undefined;
+  const raw = runtime.playerInput, publicInput = structuredPlayerInput(raw);
+  if (!publicInput || Object.keys(raw).length !== Object.keys(publicInput).length
+    || (raw.action && Object.keys(raw.action).length !== 1)
+    || (raw.expression && Object.keys(raw.expression).length !== 2)) return undefined;
+  return JSON.stringify(publicInput) === JSON.stringify(structuredPlayerInput(request)) ? runtime : undefined;
+}
+function structuredRetryBlocked(request, view = state) {
+  const runtime = view?.agentRuntime;
+  return (runtime?.sceneRecoveryAvailable === true && !structuredSceneRecovery(request, view))
+    || (runtime?.requestId === request.requestId && runtime?.canRetry === false);
+}
+function selectedPlayerControl() {
+  const selection = playerControlSelection;
+  if (!selection || !playerControlScopeMatches(selection, state)) return undefined;
+  const options = playerControlOptions(state);
+  if (!options || (selection.option && options.get(selection.option.label)?.optionId !== selection.option.optionId)
+    || (selection.speech && state.actionCatalog.canSpeak !== true)) return undefined;
+  const action = selection.option && { optionId: selection.option.optionId };
+  const expression = selection.speech ? { type: 'speech', text: $('speech-text').value } : undefined;
+  const input = structuredPlayerInput({ version: 2, action, expression,
+    order: action && expression ? $('player-order').value : undefined });
+  if (!input) return undefined;
+  const line = expression ? `我公开说：「${expression.text}」` : undefined;
+  const text = (input.order === 'after' ? [selection.option?.label, line] : [line, selection.option?.label]).filter(Boolean).join('；');
+  return { input, text };
+}
+function syncPlayerControls() {
+  const panel = $('player-controls'), options = playerControlOptions(state);
+  if (!panel) return;
+  syncPlayerControlHelp(options);
+  const selection = playerControlSelection;
+  if (selection && (!options || !playerControlScopeMatches(selection, state)
+    || (selection.option && options.get(selection.option.label)?.optionId !== selection.option.optionId)
+    || (selection.speech && state.actionCatalog.canSpeak !== true))) {
+    playerControlSelection = undefined;
+    $('player-order').value = '';
+  }
+  const selected = playerControlSelection;
+  const retry = pendingAction?.version === 2 && pendingAction.expectedGeneration === state?.generation ? pendingAction : undefined;
+  const blocked = busy || $('send').disabled || !!document.querySelector('dialog[open]');
+  panel.hidden = !retry && (!options || (!selected && state.actionCatalog.canSpeak !== true));
+  const speech = $('public-speech'), fields = $('public-speech-fields');
+  speech.hidden = Boolean(retry) || state?.actionCatalog?.canSpeak !== true;
+  speech.disabled = blocked;
+  speech.setAttribute('aria-expanded', String(!retry && !!selected?.speech));
+  fields.hidden = Boolean(retry) || !selected?.speech;
+  $('speech-text').disabled = blocked;
+  $('selected-player-action').textContent = !retry && selected?.option ? `已选：${selected.option.label}（尚未提交）` : '';
+  $('player-control-confirmation').hidden = Boolean(retry) || !selected;
+  $('player-order-fields').hidden = !selected?.option || !selected?.speech;
+  $('player-order').disabled = blocked;
+  $('player-control-confirm').disabled = blocked || !selectedPlayerControl();
+  $('player-control-cancel').disabled = blocked;
+  const retryButton = $('player-control-retry'), recovery = retry && structuredSceneRecovery(retry);
+  retryButton.hidden = !retry; retryButton.disabled = blocked || !retry || structuredRetryBlocked(retry);
+  retryButton.textContent = recovery ? '续接原请求 · 续写旁白（一次）' : '续接原请求';
+  retryButton.title = recovery ? '仅续写旁白，保留此前结算材料。可能产生模型费用。' : '';
+  $('player-control-original').hidden = !retry; $('player-control-original').textContent = retry?.text || '';
+  for (const button of $('suggestions').children) if (button.dataset.optionId) {
+    button.setAttribute('aria-pressed', String(!retry && selected?.option?.optionId === button.dataset.optionId));
+    button.disabled = blocked || Boolean(retry);
+  }
+}
+function syncPlayerControlHelp(options = playerControlOptions(state)) {
+  const direct = runtimeOptions.directSendSuggestions;
+  if (typeof compactLayout !== 'undefined' && compactLayout?.active) {
+    $('input-help').textContent = direct ? '回车换行 · 无草稿时快捷行动可直接发送' : '回车换行 · 快捷行动需确认';
+    return;
+  }
+  $('input-help').textContent = options
+    ? `Enter 发送自由行动 · Shift + Enter 换行 · ${direct ? '无草稿且无冲突时，快捷行动可直接提交' : '快捷行动：选择后确认'}`
+    : `Enter 发送 · Shift + Enter 换行 · 快捷选项：${direct ? '点击直接发送' : '点击填入后手动发送'}`;
+}
+function choosePlayerControl(option, view) {
+  if (busy || composing || $('send').disabled || pendingAction?.version === 2 || document.querySelector('dialog[open]')
+    || !playerControlScopeMatches(view, state) || playerControlOptions(state)?.get(option.label)?.optionId !== option.optionId) return;
+  const existing = playerControlSelection;
+  const direct = runtimeOptions.directSendSuggestions && !existing && !pendingAction && !pendingBookAction
+    && !['pending', 'running', 'failed'].includes(state.agentRuntime?.status)
+    && !$('action').value && !$('speech-text').value;
+  playerControlSelection = { generation: state.generation, revision: state.revision,
+    option: existing?.option?.optionId === option.optionId ? undefined : option, speech: existing?.speech };
+  if (!playerControlSelection.option && !playerControlSelection.speech) playerControlSelection = undefined;
+  $('player-order').value = '';
+  syncPlayerControls();
+  if (direct) { submitSource = 'suggestion'; submitAction(undefined, { playerControl: selectedPlayerControl() }); }
+}
+$('public-speech')?.addEventListener('click', () => {
+  if (busy || composing || $('send').disabled || pendingAction?.version === 2 || state?.actionCatalog?.canSpeak !== true
+    || !playerControlOptions(state) || document.querySelector('dialog[open]')) return;
+  playerControlSelection = { generation: state.generation, revision: state.revision,
+    option: playerControlSelection?.option, speech: !playerControlSelection?.speech };
+  if (!playerControlSelection.option && !playerControlSelection.speech) playerControlSelection = undefined;
+  $('player-order').value = '';
+  syncPlayerControls();
+  if (playerControlSelection?.speech) $('speech-text').focus();
+});
+$('speech-text')?.addEventListener('input', syncPlayerControls);
+$('player-order')?.addEventListener('change', syncPlayerControls);
+$('player-control-cancel')?.addEventListener('click', () => {
+  if (busy) return;
+  clearPlayerControlSelection();
+  syncPlayerControls();
+  $('action').focus();
+});
+$('player-control-confirm')?.addEventListener('click', event => {
+  if (event.detail > 1) return;
+  const playerControl = selectedPlayerControl();
+  if (playerControl) submitAction(undefined, { playerControl });
+});
+$('player-control-retry')?.addEventListener('click', event => {
+  if (event.detail <= 1 && pendingAction?.version === 2 && !$('player-control-retry').disabled)
+    submitAction(undefined, { playerControl: pendingAction, recoverScene: Boolean(structuredSceneRecovery(pendingAction)) });
+});
+function clearPlayerControlSelection() {
+  playerControlSelection = undefined;
+  $('player-order').value = '';
+}
 function pendingActionDisplayText(action = pendingAction) {
+  if (action?.version === 2) return action.text;
   return typeof testimonyDraft !== 'undefined' && testimonyDraft ? testimonyDraft.pendingDisplay(action)
     : typeof testimonyDisplayText === 'function' ? testimonyDisplayText(action) : action?.text || '';
 }
@@ -1035,6 +1219,7 @@ async function operation(action, { retryAction = false, focusAction = retryActio
   try { await action(); }
   catch (error) {
     let message = error.message;
+    const structured = retryAction && pendingAction?.version === 2 ? pendingAction : undefined;
     const failure = typeof safeFailureSummary === 'function'
       ? safeFailureSummary(Object.getOwnPropertyDescriptor(error, 'failure')?.value) : undefined;
     if (failure) message += ` ${failureSummaryText(failure)}`;
@@ -1043,8 +1228,10 @@ async function operation(action, { retryAction = false, focusAction = retryActio
       // A failed leased turn may already have advanced the public head. Keep
       // the original idempotency scope so a manual retry resumes that turn.
       message += failure ? ` 输入和请求编号已保留；${failureRetryHint(failure)}`
-        : ' 输入和请求编号已保留；请确认后用相同文本手动重试，不会自动调用模型。重试可能产生费用。';
+        : structured ? ' 原请求已保留；请点击「续接原请求」。重试可能产生费用。'
+          : ' 输入和请求编号已保留；请确认后用相同文本手动重试，不会自动调用模型。重试可能产生费用。';
     } else if (['STALE_GENERATION', 'STALE_REVISION', 'STALE_AGENT_TURN', 'IDEMPOTENCY_CONFLICT', 'STALE_SAVE', 'SAVE_NOT_FOUND'].includes(error.code) || error.status === 403) {
+      if (structured) { stalePlayerControlId = structured.requestId; clearPlayerControlSelection(); }
       pendingAction = undefined;
       if (typeof testimonyDraft !== 'undefined') testimonyDraft?.clear();
       try {
@@ -1054,10 +1241,14 @@ async function operation(action, { retryAction = false, focusAction = retryActio
           : ' 已刷新当前进度；请确认剧情后重新提交，输入内容已保留。';
       } catch { message += ' 刷新失败，请检查连接后刷新页面。'; }
     } else if (error.status && error.status < 500) {
+      if (structured && error.code === 'INVALID_PLAYER_INPUT') {
+        stalePlayerControlId = structured.requestId; clearPlayerControlSelection();
+        message += ' 草稿已保留，请重新选择后提交。';
+      }
       pendingAction = undefined;
       if (typeof testimonyDraft !== 'undefined') testimonyDraft?.clear();
     } else if (retryAction) {
-      message += ' 网络中断时再次提交相同文本会复用请求编号。';
+      message += structured ? ' 点击「续接原请求」会复用本次原话、行动和请求编号。' : ' 网络中断时再次提交相同文本会复用请求编号。';
     } else {
       message += ' 请刷新并核对操作结果后再试，避免重复操作。';
     }
@@ -1076,6 +1267,7 @@ async function operation(action, { retryAction = false, focusAction = retryActio
     // after an action/clarification, but never steal focus from an open dialog.
     if (focusAction && !$('action').disabled && !$('game-screen').hidden && !document.hidden
       && !(typeof screenTransitionUI !== 'undefined' && screenTransitionUI?.active)
+      && !(typeof compactLayout !== 'undefined' && compactLayout?.active)
       && !document.querySelector('dialog[open]')) $('action').focus();
   }
 }
@@ -1097,7 +1289,7 @@ function failedComposerRequest(text) {
   const runtime = state?.agentRuntime;
   if (state?.exampleId !== 'agent' || runtime?.status !== 'failed' || runtime.operation === 'regenerate'
     || runtime.expectedGeneration !== state.generation || runtime.expectedRevision !== state.revision
-    || !runtime.requestId || !text || runtime.text !== text || runtime.displayText !== undefined
+    || !runtime.requestId || !text || runtime.playerInput !== undefined || runtime.text !== text || runtime.displayText !== undefined
     || pendingBookAction || pendingRegeneration || saveConfirmation || state.completed || state.guardReaction?.pending
     || (state.phoneState === 'execution_ready' && supportedProcedure(state))
     || phoneBallotChoices(state, supportedProcedure).some(choice => choice.command === text)) return undefined;
@@ -1129,7 +1321,7 @@ $('new-attempt').addEventListener('click', () => {
   if (!parent || busy || $('new-attempt').disabled) return;
   submitAction(undefined, { newAttemptOf: parent.requestId });
 });
-function submitAction(bookAction, { newAttemptOf, recoverScene = false } = {}) {
+function submitAction(bookAction, { newAttemptOf, recoverScene = false, playerControl } = {}) {
   const origin = bookAction?.origin || 'composer';
   const phoneBallot = origin === 'phone-ballot';
   const source = bookAction?.origin || submitSource; submitSource = 'button';
@@ -1145,10 +1337,24 @@ function submitAction(bookAction, { newAttemptOf, recoverScene = false } = {}) {
     || (typeof screenTransitionUI !== 'undefined' && screenTransitionUI?.active)
     || state.agentRuntime?.operation === 'regenerate' || (state.phoneState === 'execution_ready' && supportedProcedure(state))
     || (phoneBallot && document.querySelector?.('dialog[open]'))) return false;
-  const value = bookAction?.value ?? $('action').value;
+  const structured = Boolean(playerControl);
+  const structuredRetry = structured && playerControl === pendingAction && playerControl.version === 2;
+  if (structured && pendingAction && !structuredRetry) {
+    $('message').textContent = '上一条请求尚未确认，请先续接；当前选择与草稿均已保留。'; return false;
+  }
+  if (structured && (bookAction || newAttemptOf !== undefined || $('send').disabled
+    || document.querySelector?.('dialog[open]')
+    || (structuredRetry && (pendingAction.expectedGeneration !== state.generation || structuredRetryBlocked(pendingAction)))
+    || (structuredRetry && state.agentRuntime?.sceneRecoveryAvailable === true && !recoverScene))) return false;
+  if (!structured && pendingAction?.version === 2) {
+    $('message').textContent = '上一次行动或发言尚未结算，请先手动续接原请求。草稿已保留。'; return false;
+  }
+  const value = playerControl?.text ?? bookAction?.value ?? $('action').value;
   const text = value.trim(); if (!text) return false;
   if (newAttemptOf !== undefined && (bookAction || explicitNewAttemptParent()?.requestId !== newAttemptOf)) return false;
-  const recovery = recoverScene === true ? sceneRecoveryRequest() : undefined;
+  const recovery = recoverScene === true
+    ? structured ? (structuredRetry && structuredSceneRecovery(pendingAction)) : sceneRecoveryRequest()
+    : undefined;
   if (recoverScene === true && (!recovery || bookAction || newAttemptOf !== undefined)) return false;
   let runtimeIsVote = false;
   if (phoneBallot) {
@@ -1179,14 +1385,19 @@ function submitAction(bookAction, { newAttemptOf, recoverScene = false } = {}) {
   }
   const draft = typeof testimonyDraft !== 'undefined' ? testimonyDraft : undefined;
   if (draft && !draft.sync(state, pendingAction)) pendingAction = undefined;
-  const wireText = bookAction?.wireText ?? (draft ? draft.resolve(value, state, pendingAction) : text);
+  const wireText = structured ? undefined : bookAction?.wireText ?? (draft ? draft.resolve(value, state, pendingAction) : text);
   pendingBookAction = phoneBallot ? undefined : bookAction;
   logClientEvent('action.submit', { source, length: text.length });
   operation(async () => {
     // An LLM request owns its pre-turn revision through pending work, network
     // failures and explicit retries. Legacy synchronous scenes still prepare
     // against the current head on a revision change.
-    if (recovery) {
+    if (structured) {
+      if (!structuredRetry) pendingAction = makePlayerControlRequest(playerControl.input, {
+        requestId: crypto.randomUUID(), expectedGeneration: state.generation, expectedRevision: state.revision, text: value,
+      }, Boolean(playerControl.input.expression));
+      explicitAttempt = undefined;
+    } else if (recovery) {
       pendingAction = { requestId: recovery.requestId, text: recovery.text,
         expectedGeneration: recovery.expectedGeneration, expectedRevision: recovery.expectedRevision };
       explicitAttempt = undefined;
@@ -1204,6 +1415,7 @@ function submitAction(bookAction, { newAttemptOf, recoverScene = false } = {}) {
         && (state.agentRuntime.expectedGeneration ?? state.generation) === state.generation
         && Number.isSafeInteger(state.agentRuntime.expectedRevision) && state.agentRuntime.expectedRevision >= 0
         && typeof state.agentRuntime.requestId === 'string' && state.agentRuntime.requestId
+        && state.agentRuntime.playerInput === undefined
         && typeof state.agentRuntime.text === 'string' && state.agentRuntime.text.trim() === wireText
         ? state.agentRuntime : undefined;
       pendingAction = retryRuntime
@@ -1214,6 +1426,7 @@ function submitAction(bookAction, { newAttemptOf, recoverScene = false } = {}) {
       draft?.remember(pendingAction, value, state);
     }
     if (typeof agentStatusUI !== 'undefined') agentStatusUI?.start();
+    const submitted = pendingAction;
     const result = await request('/api/act', pendingAction, { recoverScene: Boolean(recovery) });
     // receipt.view describes the original settlement; currentView is the head
     // observed after replay, including newer actions or newly created save slots.
@@ -1234,13 +1447,14 @@ function submitAction(bookAction, { newAttemptOf, recoverScene = false } = {}) {
           ?? Object.getOwnPropertyDescriptor(view.agentRuntime || {}, 'failure')?.value) : undefined;
       $('message').textContent = failure ? `本次行动未完成。输入与请求编号已保留；${failureSummaryText(failure)} ${failureRetryHint(failure)}`
         : (typeof testimonyFeedbackText === 'function' ? testimonyFeedbackText(result.message) : result.message) || (inProgress
-          ? '本次行动仍在处理中。输入与请求编号已保留；稍后用相同文本再次发送以续接，不会自动重试。'
+          ? (structured ? '本次行动仍在处理中。稍后可点击「续接原请求」，不会自动重试。'
+            : '本次行动仍在处理中。输入与请求编号已保留；稍后用相同文本再次发送以续接，不会自动重试。')
           : '本次行动未完成。输入与请求编号已保留；请确认后手动重试，模型调用可能产生费用。');
       return;
     }
     pendingAction = undefined;
     if (typeof pendingBookAction !== 'undefined') pendingBookAction = undefined;
-    draft?.clear();
+    if (!structured) draft?.clear();
     if (typeof agentStatusUI !== 'undefined') agentStatusUI?.finish('idle');
     if (result.accepted === false && sameVersion) $('log').scrollTop = readPosition;
     const hostMessage = (typeof testimonyFeedbackText === 'function' ? testimonyFeedbackText(result.message) : result.message) || '';
@@ -1249,11 +1463,27 @@ function submitAction(bookAction, { newAttemptOf, recoverScene = false } = {}) {
       ? hostMessage.replace(/ 本轮(?:合规旁白为 \d+ 汉字，未达合计 \d+ 汉字；保留已验证的正文和已发生事件。|有 \d+ 段旁白未达每段 \d+ 汉字，未展示；已发生的事件仍保留。)$/u, '')
         .replace(/^行动已展开，等待你的下一次选择。$/u, '')
       : hostMessage;
-    if (result.accepted !== false) $('action').value = bookAction ? bookAction.preserveDraft : '';
+    if (result.accepted !== false) {
+      if (structured) {
+        if (submitted.expression) {
+          const speechStep = submitted.action && typeof finiteActionOutcome === 'function'
+            ? finiteActionOutcome(result)?.outcome.steps[submitted.order === 'after' ? 1 : 0] : undefined;
+          if (!submitted.action || speechStep?.status === 'completed') {
+            if (submitted.consumeSpeech && $('speech-text').value === submitted.expression.text) $('speech-text').value = '';
+          } else {
+            const notice = speechStep ? '本轮未说出所选原话，发言草稿已保留。' : '本轮未确认原话是否说出，发言草稿已保留。';
+            const message = $('message');
+            message.textContent = message.textContent ? `${message.textContent} ${notice}` : notice;
+          }
+        }
+        clearPlayerControlSelection();
+      } else $('action').value = bookAction ? bookAction.preserveDraft : '';
+    }
   }, { retryAction: true });
 }
 $('action').addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || event.isComposing || composing || event.keyCode === 229) return;
+  if (typeof compactLayout !== 'undefined' && compactLayout?.active) return; // Soft Enter inserts a line, never sends.
   // Some IMEs emit compositionend immediately before the confirming Enter.
   if (performance.now() - compositionFinishedAt < 100) return;
   if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -1277,28 +1507,37 @@ $('action').addEventListener('input', () => {
   const phonePending = isPhoneBallotPending();
   const editedHiddenRequest = !phonePending && typeof testimonyDraft !== 'undefined' && testimonyDraft?.edit(pendingAction);
   const displayText = typeof pendingActionDisplayText === 'function' ? pendingActionDisplayText() : pendingAction?.text;
-  if (pendingAction && !phonePending
+  if (pendingAction && pendingAction.version !== 2 && !phonePending
     && (editedHiddenRequest || displayText !== $('action').value.trim())) pendingAction = undefined;
   if (!pendingAction) { pendingBookAction = undefined; $('book-action-retry').hidden = true; }
   updateExplicitAttemptButton();
   if (typeof diceUI !== 'undefined') diceUI?.setBusy(!canUseDice());
 });
 function chooseSuggestion(text, scope) {
+  const catalog = !scope && typeof playerControlOptions === 'function' ? playerControlOptions(state) : undefined;
   if (busy || (typeof diceProcessing !== 'undefined' && diceProcessing) || !state || state.guardReaction?.pending || state.completed || saveConfirmation || composing || pendingRegeneration
     || (typeof trialOpeningUI !== 'undefined' && trialOpeningUI?.active)
     || (typeof screenTransitionUI !== 'undefined' && screenTransitionUI?.active)
     || state.agentRuntime?.operation === 'regenerate' || (state.phoneState === 'execution_ready' && supportedProcedure(state))) return;
   const draft = typeof testimonyDraft !== 'undefined' ? testimonyDraft : undefined;
+  if (catalog && (pendingAction?.version === 2 || $('action').value)) {
+    $('message').textContent = '当前输入草稿已保留；清空输入后可选用这条建议。'; return;
+  }
   const displayText = scope ? draft?.select(text, scope, state)
     : typeof testimonyDisplayText === 'function' ? testimonyDisplayText({ text }) : text;
   if (displayText === undefined) return;
   const phonePending = isPhoneBallotPending();
+  const catalogDirect = !catalog || (catalog.get(text) !== null && !playerControlSelection && !pendingAction && !pendingBookAction
+    && !$('speech-text').value && !['pending', 'running', 'failed'].includes(state.agentRuntime?.status));
   const replacedHiddenRequest = !phonePending && !scope && draft?.edit(pendingAction);
-  if (pendingAction && !phonePending && (replacedHiddenRequest
+  if (pendingAction && pendingAction.version !== 2 && !phonePending && (replacedHiddenRequest
     || (typeof pendingActionDisplayText === 'function' ? pendingActionDisplayText() : pendingAction.text) !== displayText)) pendingAction = undefined;
+  if (typeof compactLayout !== 'undefined') compactLayout?.reveal();
   $('action').value = displayText; $('action').focus();
   logClientEvent('suggestion.select', { source: 'suggestion', length: text.length });
-  if (runtimeOptions.directSendSuggestions && !phonePending) { submitSource = 'suggestion'; $('action-form').requestSubmit(); }
+  if (runtimeOptions.directSendSuggestions && !phonePending && catalogDirect) {
+    submitSource = 'suggestion'; $('action-form').requestSubmit();
+  }
 }
 function saveName(save) {
   return $('save-custom-name').value.trim() || save?.name
@@ -2175,7 +2414,7 @@ function mountCaseExecutionUI() {
     dialog.showModal(); setBusy(busy); sync();
   });
   dialog.addEventListener('cancel', event => { if (busy || (typeof diceProcessing !== 'undefined' && diceProcessing) || submitting) event.preventDefault(); });
-  // Keep a pointer/touch exit without putting another control on the phone.
+  // Escape, mobile cancel and backdrop dismissal all use the same close cleanup.
   dialog.addEventListener('click', event => {
     if (event.target !== dialog || busy || submitting) return;
     const box = dialog.getBoundingClientRect();

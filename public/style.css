@@ -1048,6 +1048,8 @@ button:disabled {
   flex-shrink: 0;
 }
 
+.mobile-tools, #mobile-back { display: none; }
+
 /* Bottom Action Form: Authentic Gothic Printer Frame + Choice / Button Art */
 #action-form {
   position: relative;
@@ -1205,6 +1207,63 @@ button:disabled {
   color: #21131c;
   transform: translateY(-1px) scale(1.03);
   filter: drop-shadow(0 4px 10px rgba(231, 157, 187, 0.32));
+}
+
+.player-controls:not([hidden]),
+#public-speech-fields:not([hidden]) {
+  display: grid;
+  gap: 6px;
+}
+
+.player-controls {
+  margin: 9px 0 0;
+  color: #f7d6e6;
+  font-size: 13px;
+}
+
+.player-controls-row:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.player-controls button, .player-controls select {
+  min-height: 32px;
+  font: inherit;
+}
+
+.player-controls button:focus-visible, .player-controls select:focus-visible, #speech-text:focus-visible,
+#suggestions button[aria-pressed]:focus-visible {
+  outline: 2px solid #ffe8b5;
+  outline-offset: 2px;
+}
+
+#suggestions button[aria-pressed="true"],
+#suggestions button[aria-pressed="true"]:not(:disabled) {
+  background: url('/assets/ui/choice-hover.png') center / 100% 100% no-repeat !important;
+  box-shadow: inset 0 -2px #ffe8b5;
+  color: #fff1dc;
+  text-shadow: 0 1px 2px #200812;
+}
+
+#speech-text {
+  width: 100%;
+  min-height: 48px;
+  max-height: 120px;
+  padding: 8px 14px;
+  font: inherit;
+  color: #f6eff9;
+  background: rgba(8, 6, 12, 0.78);
+  border: 1px solid rgba(252, 145, 172, 0.55);
+  resize: vertical;
+}
+
+.player-control-original {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow: auto;
 }
 
 .input-composer {

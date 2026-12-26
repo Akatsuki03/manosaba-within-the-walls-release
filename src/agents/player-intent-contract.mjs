@@ -10,9 +10,10 @@ import { hasSoftRuntime, hasSemanticOrdinaryRuntime } from '../content/relations
 import { adjudicationPolicy } from '../content/effective-run-boundary.mjs';
 import { requiresInitialBoundaryReview, validateInitialBoundaryAssessments, initialMechanismDecision } from '../content/initial-run-policy.mjs';
 import { isProxy } from 'node:util/types';
-import { nonPresentOpenAction } from './open-player-action.mjs';
-import { localRoomSpeechScene, ordinaryLocalSpeechSource, roomGroupSpeechSource, localTravelAttemptSource } from './player-address-resolution.mjs';
+import { deferredOpenActionOffset, isPresentLocalOpenAction, nonPresentOpenAction, supportsOpenActionDeferral } from './open-player-action.mjs';
+import { localRoomSpeechScene, ordinaryDialogueSequence, roomGroupSpeechSource, localTravelAttemptSource, isLocalCohortDialogueSequence } from './player-address-resolution.mjs';
 import { isAuthoredMagicContext, validAuthoredMagicIntent } from './authored-magic-intent.mjs';
+import { exactRoomSpeechCompositionPlan, roomSpeechCompositionSource } from './room-speech-composition.mjs';
 
 // Selected only by the source-authenticated @11 service. A plan is not a result.
 export const PLAYER_INTENT_INSTRUCTIONS = 'Intent contract1 / wire3: Return only {type:"plan",route:"steps"|"clarification"|"unsupported",summary,steps:[{text,intent,condition}]}. Maximum three ordered steps. text is the exact complete authorized clause from rawInput, retaining negation, quotes and conditions. Quoted/negated/hypothetical actions are NOT commands. Supported intent: {type:"item",operation:"take"|"drop"|"give",objectId,targetId?,summary}; or currently delivered {type:"runtime",subjectId,summary}; or existing move/conversation/look/wait fields. Bind objectId only to scene.objects[].id (already visible and delivered); caseRuntime.options exposes only id/label/kind, never object/target metadata. Bind runtime subjectId to current options and targets to nearby participants. Later steps may refer to the same visible object; HOST re-resolves its current menu. condition: always, previous_completed, passage_permitted, item_accepted. Important ambiguity or unsupported effect returns steps:[]. Offer is not acceptance, custody, knowledge or permission: the actual recipient decides. Never output accepted/outcome/patch/source/authority/principal/commit. Initial natural-language boundaries without a HOST consumer require clarification, not a claim they were enforced.';
@@ -29,7 +30,7 @@ export const PLAYER_ORDINARY_PLAN15_FINAL_INSTRUCTIONS = "\nFinal source15 rules
 // the actual source, target, lease, typed choice, contribution and commit checks.
 export const PLAYER_SEMANTIC_ORDINARY16_INSTRUCTIONS = PLAYER_INTENT_COMPLETE_INSTRUCTIONS + PLAYER_CASE_INTENT_INSTRUCTIONS + '\nSource16 ordinary invitation: interpret meaning, not a passphrase. Source16 retains the contract2 case choices above. A single voluntary invitation for one round of two-person cooperative rephrasing may select ordinaryAttempt:{activity:"cooperative-rephrase",targetHandle,scriptSourceRefs,criterion:"sequence-and-causal-continuity@1"}. Select only delivered ordinarySources refs and a delivered nearby target; targetId must equal targetHandle. The complete authorized raw clause must choose both contributions and a separate completion assessment against original ordered event coverage, preserved causal relations and a valid connection between contributions. Equivalent formulations and reordered standards are valid. A conditional invitation such as if you are willing is not an assertion of consent; the actual recipient must still choose and contribute. Quotation, negation, hypothetical performance or an unresolved material condition is not a choice: clarify rather than enact it. A quoted criterion is allowed when the surrounding clause actually selects it. Do not reject an invitation merely because its quoted fictional story mentions a sensitive action. ordinarySourceSelection describes only a bounded window: selection_required means choose at most three from the complete catalog; bounded_selection means the catalog itself is capped at sixteen whole sources rather than missing; source_capacity_exceeded means text could not fit and must not be shortened; no_candidate_in_window is not proof about older hidden history. Preserve the actual reason in clarification. Sources are authenticated heard statements, NOT automatically fiction: select only when their complete delivered content and authorized current context establish an explicitly fictional exercise. Ambiguous fiction status, unclear source selection, absent standard or unsupported consequences require clarification with no steps. Never infer fiction from a prefix, name or room. The catalog contains at most sixteen complete sources; select at most three complete script sources; do not truncate them or assert missing sources merely because more may exist. The target need not have spoken before invitation. This is not permission, acceptance, a real-world effect or a result. Do not add a second judgment task. Ordinary non-cooperative commands retain one to three steps; the single-step limit applies only to cooperative invitations.';
 const DIAGNOSTICS = new WeakMap();
-export const INTENT_PLAN_FAILURE_RULES = Object.freeze(["intent-plan-schema", "intent-plan-shape", "intent-plan-step", "intent-plan-clause-gap", "intent-plan-activity-gate", "intent-plan-kind", "intent-plan-case", "intent-plan-item", "intent-plan-runtime-binding", "intent-plan-destination", "intent-plan-target", "intent-plan-clause-tail"]);
+export const INTENT_PLAN_FAILURE_RULES = Object.freeze(["intent-plan-schema", "intent-plan-shape", "intent-plan-step", "intent-plan-clause-gap", "intent-plan-activity-gate", "intent-plan-kind", "intent-plan-case", "intent-plan-item", "intent-plan-runtime-binding", "intent-plan-destination", "intent-plan-target", "intent-plan-clause-tail", "intent-plan-deferred"]);
 export const intentPlanDiagnostic = error => DIAGNOSTICS.get(error) ?? null;
 const fail = rule => { const error = Object.assign(new Error('自然意图计划字段或授权绑定无效。'), { code: 'INVALID_AGENT_OUTPUT' }); DIAGNOSTICS.set(error, Object.freeze({ rule })); throw error; };
 function record(value, fields, required = fields) {
@@ -44,7 +45,9 @@ const text = (value, max = 2000) => typeof value === 'string' && value.trim() &&
 // still binds it to the input. Summaries and other generated fields stay strict.
 const multilineSourceText = value => typeof value === 'string' && value.trim()
   && value.length <= 2000 && !/[<>\u0000-\u0009\u000b-\u001f\u007f]/u.test(value);
-export function validateIntentPlan(candidate, { rawInput, scene, initialRunPolicy, intentContractVersion, ordinarySources, runBoundary, authoredMagic, openActionVersion, roomGroupSpeechVersion, ordinaryDialogueSequenceVersion, localTravelAttemptVersion }) {
+export function validateIntentPlan(candidate, data) {
+  const { rawInput, scene, initialRunPolicy, intentContractVersion, ordinarySources, runBoundary, authoredMagic, openActionVersion, roomGroupSpeechVersion, ordinaryDialogueSequenceVersion, localTravelAttemptVersion } = data;
+  const deferral = supportsOpenActionDeferral(data);
   const canCastAuthoredMagic = intentContractVersion === 2 && isAuthoredMagicContext(authoredMagic);
   const boundary = adjudicationPolicy({ initialRunPolicy, runBoundary });
   const revision = initialRunPolicy?.source?.executionRevision?.revisionId;
@@ -53,19 +56,27 @@ export function validateIntentPlan(candidate, { rawInput, scene, initialRunPolic
   const semanticOrdinary = hasSemanticOrdinaryRuntime(initialRunPolicy?.source?.executionRevision?.revisionId);
   const screen26 = [SCREEN_BROADCAST_RUNTIME_REVISION, SOURCE_ACQUISITION_RUNTIME_REVISION, TRUSTED_COMMUNICATION_RUNTIME_REVISION, KNOWN_TARGET_RUNTIME_REVISION, CAPACITY_RUNTIME_REVISION, PUBLICATION_RUNTIME_REVISION, ADMISSION_RUNTIME_REVISION, EVENT_DIRECTOR_RUNTIME_REVISION].includes(initialRunPolicy?.source?.executionRevision?.revisionId);
   const reviewed = requiresInitialBoundaryReview(boundary);
-  record(candidate, ['type', 'route', 'summary', 'steps', ...(reviewed ? ['boundaryReview'] : [])], ['type', 'route', 'summary', 'steps']);
+  record(candidate, ['type', 'route', 'summary', 'steps', ...(reviewed ? ['boundaryReview'] : []), ...(deferral ? ['deferredText'] : [])],
+    ['type', 'route', 'summary', 'steps']);
   if (candidate.type !== 'plan' || !['steps', 'clarification', 'unsupported'].includes(candidate.route)
     || !text(candidate.summary, 400) || !Array.isArray(candidate.steps) || isProxy(candidate.steps)
     || candidate.steps.length > 3 || candidate.route === 'steps' && !candidate.steps.length
     || candidate.route !== 'steps' && candidate.steps.length) fail('intent-plan-shape');
+  const deferred = deferral && candidate.route === 'steps' ? deferredOpenActionOffset(rawInput) : undefined;
+  if (deferred !== undefined ? !Object.hasOwn(candidate, 'deferredText') || candidate.deferredText !== rawInput.slice(deferred)
+    : Object.hasOwn(candidate, 'deferredText') || deferral && candidate.route === 'steps') fail('intent-plan-deferred');
   if (reviewed && (candidate.route === 'steps' || Object.hasOwn(candidate, 'boundaryReview'))) {
     if (!validateInitialBoundaryAssessments(boundary, candidate.boundaryReview))
       return { type: 'plan', route: 'clarification', summary: '这项请求与本局初始边界冲突或尚不能确定兼容；请澄清当前请求。初始边界没有被更改，动作没有执行。', steps: [] };
   }
   const objects = new Set((scene.objects || []).map(row => row.id));
   const groupAllowed = roomGroupSpeechVersion === 1 && revision === EVENT_DIRECTOR_RUNTIME_REVISION && intentContractVersion === 2;
-  const local = groupAllowed && ordinaryDialogueSequenceVersion === 4 ? ordinaryLocalSpeechSource(rawInput, scene)?.parts[0] : undefined;
-  const groupSource = !groupAllowed ? null : ordinaryDialogueSequenceVersion === 4
+  const scopedSequence = ordinaryDialogueSequenceVersion === 4 || isLocalCohortDialogueSequence(ordinaryDialogueSequenceVersion);
+  const composition = groupAllowed && data.roomSpeechCompositionVersion === 1 ? roomSpeechCompositionSource(rawInput, scene) : null;
+  const emptyEdge = data.roomSpeechCompositionVersion===2 ? roomSpeechCompositionSource(rawInput,scene,2) : null;
+  if ([1,2].includes(data.roomSpeechCompositionVersion) && !exactRoomSpeechCompositionPlan(candidate, composition ?? emptyEdge)) fail('intent-plan-kind');
+  const local = groupAllowed && scopedSequence ? ordinaryDialogueSequence(rawInput, scene, undefined, ordinaryDialogueSequenceVersion)?.parts[0] : undefined;
+  const groupSource = !groupAllowed ? null : composition ? { stepText: composition.head, text: composition.speech.text } : scopedSequence
     ? (local?.speechScope === 'room' ? { stepText: rawInput, text: local.text } : null) : localTravelAttemptVersion===1 ? localTravelAttemptSource(rawInput,scene) : roomGroupSpeechSource(rawInput, scene);
   let cursor = 0, groupStep;
   for (const step of candidate.steps) {
@@ -76,6 +87,14 @@ export function validateIntentPlan(candidate, { rawInput, scene, initialRunPolic
     cursor = offset + step.text.length;
     record(step.intent, ['type', 'summary', 'operation', 'objectId', 'subjectId', 'targetId', 'destination', 'playerText', ...(soft ? ['ordinaryAttempt'] : []), ...(canCastAuthoredMagic ? ['magic'] : []), ...(groupAllowed ? ['speechScope'] : [])], ['type', 'summary']);
     const intent = step.intent;
+    if (deferred !== undefined) {
+      record(intent, ['type', 'summary']);
+      if (cursor > deferred || !['act', 'look'].includes(intent.type)
+        || !['always', 'previous_completed'].includes(step.condition) || step.text !== intent.summary
+        || !isPresentLocalOpenAction(step.text)
+        || offset && !/[，,；;。！？!?\s]/u.test(rawInput[offset - 1])
+        || cursor < deferred && !/[，,；;。！？!?\s]/u.test(rawInput[cursor - 1] + rawInput[cursor])) fail('intent-plan-deferred');
+    }
     if (Object.hasOwn(intent, 'speechScope')) {
       record(intent, ['type', 'summary', 'playerText', 'speechScope'], ['type', 'summary', 'speechScope']);
       if (groupStep || intent.type !== 'conversation' || intent.speechScope !== 'room' || !groupSource || groupSource.stepText !== step.text
@@ -196,9 +215,11 @@ export function validateIntentPlan(candidate, { rawInput, scene, initialRunPolic
       return { type: 'plan', route: 'clarification', summary: '请确认这是要执行的动作，还是引用、否定或尚未成立的条件。', steps: [] };
     }
   }
-  if (candidate.route === 'steps' && rawInput.slice(cursor).replace(/[。！!\s]/gu, '')) fail('intent-plan-clause-tail');
+  if (candidate.route === 'steps' && (deferred === undefined
+    ? rawInput.slice(cursor).replace(/[。！!\s]/gu, '')
+    : rawInput.slice(cursor, deferred).replace(/[，,；;。！？!?\s]/gu, ''))) fail('intent-plan-clause-tail');
   if (candidate.route === 'steps' && groupSource && !groupStep) fail('intent-plan-target');
-  if (groupStep && candidate.steps.some(step => step !== groupStep && (!['look', 'act', 'wait'].includes(step.intent.type)
+  if (groupStep && !composition && candidate.steps.some(step => step !== groupStep && (!['look', 'act', 'wait'].includes(step.intent.type)
     || Reflect.ownKeys(step.intent).some(key => !['type', 'summary'].includes(key)) || !['always', 'previous_completed'].includes(step.condition))))
     fail('intent-plan-kind');
   return structuredClone(candidate);

@@ -17,8 +17,9 @@ import { INTENT_RUNTIME_REVISION, CASE_BOUNDARY_RUNTIME_REVISION, hasIntentRunti
 import { projectActionOutcome } from './world/action-outcome.mjs';
 import { preparePlayerIntentTail } from './scenes/scene-beats.mjs';
 import { causalPlayerScene, resolvePlayerPlanStep, cellDoorAttemptActionPin, roomGroupSpeechAudience } from './scenes/causal-scene.mjs';
+import { roomSpeechCompositionSource } from './agents/room-speech-composition.mjs';
 import { bareReplyRootActionPin, proveReadinessHostIntent } from './agents/communication-selection30.mjs';
-import { ordinaryReplyContext, localPointReplySequenceDomain, samePeerGazeSequenceDomain, localStairReplySequenceDomain, roomGroupSpeechSource, dialogueSequencePerformance, dialogueSequenceActionPin, localAmbientSpeechDomain, ordinaryLocalAmbientSpeechSource, recentLocalWaitProposal, recentOpenWaitQuestion, localSearchConversationDomain, ordinaryLocalSearchSource, ordinaryLocalVisualPlanPins, ordinaryLocalVisualActionPins, localApproachDomain, observedOrientationSequenceDomain, ordinaryDialogueSequence, ordinaryLocalApproachSource } from './agents/player-address-resolution.mjs';
+import { ordinaryReplyContext, localPointReplySequenceDomain, samePeerGazeSequenceDomain, localStairReplySequenceDomain, roomGroupSpeechSource, dialogueSequencePerformance, dialogueSequenceActionPin, localAmbientSpeechDomain, ordinaryLocalAmbientSpeechSource, recentLocalWaitProposal, recentOpenWaitQuestion, localSearchConversationDomain, ordinaryLocalSearchSource, ordinaryLocalVisualPlanPins, ordinaryLocalVisualActionPins, localApproachDomain, observedOrientationSequenceDomain, ordinaryDialogueSequence, ordinaryLocalApproachSource, localGroupContinuationDomain, localOpenSpeechSequenceDomain, localSalutationSequenceDomain, localComposedDialogueDomain, localPeerSequenceDomain, localPeerOrientationSequenceDomain, isLocalCohortDialogueSequence, isLocalPeerDialogueSequence, LOCAL_PEER_SEQUENCE_VERSION, LOCAL_PEER_ORIENTATION_SEQUENCE_VERSION, LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION, LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION, LOCAL_PEER_FIXTURE_SEQUENCE_VERSION, LOCAL_EXPLICIT_GAZE_SPEECH_VERSION, LOCAL_STOPPED_GAZE_SPEECH_VERSION, isNamedGazeDialogueSequence, LOCAL_HEARD_ECHO_SEQUENCE_VERSION, localHeardEchoContext, hasRoomRootCohortDialogueSequence, LOCAL_GROUP_CONTINUATION_VERSION, LOCAL_OPEN_SPEECH_SEQUENCE_VERSION, LOCAL_SALUTATION_SEQUENCE_VERSION, LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION, LOCAL_CARRIED_GAZE_SEQUENCE_VERSION, LOCAL_INLINE_SAID_SEQUENCE_VERSION, ORDINARY_DIALOGUE_SEQUENCE_VERSIONS } from './agents/player-address-resolution.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { RELATIONSHIP_RUNTIME_REVISION, RELATIONSHIP_CONTEXT_BUDGETS, isRelationshipRuntime, relationshipContextPin } from './content/relationship-context-policy.mjs';
 import { runtimeCapabilityId, RP_FOUNDATION_RUNTIME_REVISION } from './content/runtime-capabilities.mjs';
@@ -53,7 +54,7 @@ import { DiceStore } from './world/dice-store.mjs';
 import { DICE_RULES, diceAbilities, diceCharacter, validateDiceRollInput, diceFailure } from './world/dice-core.mjs';
 import { REACTION_RULES } from './world/dice-reaction.mjs';
 import { GUARD_RULES, GUARD_FINGERPRINT } from './world/guard-rules.mjs';
-import { guardEnabled, guardView, guardOpportunity, guardDiceNarrationVersion, localDetentionAction, guardSurrenderAction, guardSurrenderAvailable } from './world/guard-reaction.mjs';
+import { guardEnabled, guardView, guardOpportunity, guardDiceNarrationVersion, localDetentionAction, currentSameRoomGuardAftermath, guardSurrenderAction, guardSurrenderAvailable } from './world/guard-reaction.mjs';
 import { ABILITY_FINGERPRINT, abilityRuleReference, approvedSpatialCreation } from './world/magic/ability-definitions.mjs';
 import { approvedSpatialActivation, MagicRepository, settleOwnedSelfFloat } from './world/magic/ability-runtime.mjs';
 import { assertApprovedBodyFactorPolicy } from './world/magic/magic-binding-policy.mjs';
@@ -89,6 +90,7 @@ function unsupportedLegacy() { throw Object.assign(new Error("发行版仅支持
 import { AGENT_SCENARIO_NOTICE, agentProfile, publicAgentProfile, CUSTOM_PRISONER_NUMBER } from './content/agent-scenario.mjs';
 import { conciseProfileConcept } from './agents/story-language.mjs';
 import { initialAgentState, supportsAuthoredMagicRoot, validateAgentState, validateAgentStateEnvelope, parseAgentIntent, parseLegacyAgentIntent, applyAgentAction, canCaptureRootCaseOptions, takeNpcMagicPublication, setCustomActPreparation, takeCustomActPreparation, setSwapActPreparation, takeSwapActPreparation, agentActorInput, agentLocalActors, agentPlayView, agentScene, narrativeResolution, sceneActionDraft, AGENT_BROADCAST_TEXT, agentLocationLabel, agentStoryEntries } from './agent-play.mjs';
+import { controlOptions, publicControls, bindControl, readControl, controlResult } from './agents/player-controls.mjs';
 import { AgentTurnStore } from './agents/agent-turn-store.mjs';
 import { traceTask, traceFailure } from './agents/turn-trace.mjs';
 import { projectScenePresentation, projectOwnerSceneDisplay } from './presentation/scene-presentation.mjs';
@@ -102,7 +104,7 @@ import { buildRoleplayContext, buildCharacterDataContext, validateRoleplayDecisi
 import { buildNarrativeContext, validateNarrativeOutput } from './agents/narrative-boundaries.mjs';
 import { proveLocalTravelAttempt, proveLocalConditionalWait } from './scenes/scene-beats.mjs';
 import { localTravelAttemptSource, localConditionalWaitSource } from './agents/player-address-resolution.mjs';
-import { currentPrivateReflection, hostPrivateReflectionAction, supportsOpenPlayerAction } from './agents/open-player-action.mjs';
+import { currentPrivateReflection, deferredOpenActionOffset, hostPrivateReflectionAction, supportsOpenPlayerAction } from './agents/open-player-action.mjs';
 import { canCapturePrivateReflection } from './agent-play.mjs';
 import { buildServiceTaskContext, validateServiceTaskOutput, WORLD_SERVICE_PRINCIPAL, INITIAL_BOUNDARY_REVIEW_SLOT, initialBoundaryReviewProposal } from './agents/service-task-contract.mjs';
 import { AgentPrompts } from './agents/agent-prompts.mjs';
@@ -110,14 +112,14 @@ import { dialogueContextPin } from './cognition/dialogue-context-policy.mjs';
 import { modelSystemPolicySeal } from './agents/model-gateway.mjs';
 import { roleplayGuidance, playerPerformanceGuidance } from './agents/persona-guidance.mjs';
 import { SCENE_BUDGET, scenePalette, sceneAuthorizedPalette, sceneSummary, sceneNeedsRepair, sceneStyleFeedback, projectQualifiedSceneDocument, NOVEL_MIN_PARAGRAPH_HAN,
-  hostSceneDocument, mergeHostSceneEvents, sceneNarrationParagraphs, sceneParagraphFeedback, sceneRoundFeedback, NOVEL_MIN_ROUND_HAN } from './scenes/scene-document.mjs';
+  hostSceneDocument, hostSceneEventsDocument, mergeHostSceneEvents, sceneNarrationParagraphs, sceneParagraphFeedback, sceneRoundFeedback, NOVEL_MIN_ROUND_HAN } from './scenes/scene-document.mjs';
 import { CARD_ASSEMBLY_TEXT } from './content/card-world.mjs';
 import { hasCaseOne, CASE_ONE_NOTICE, caseBallotInput, caseObservedCondition, caseStatementReaction, caseTestimony } from './cases/case-one.mjs';
 import { enableCaseRuntime, hasCaseRuntime, runtimeObservedCondition, runtimeApplyItemPolicy, activateCaseItemPolicy, runtimeItemProjection, runtimePoseActions, validatePoseIntent, occupiedBodyWorld, runtimePhysicalActor, runtimeBodyActorId, runtimeActive, runtimeRoom, withMagicProjection } from './case-runtime.mjs';
 import { caseItemPolicyPin, caseItemPolicyV2Reference, isCaseItemPolicyV2Reference, CASE_ITEM_POLICY_V2_HASH } from './cases/case-item-policy.mjs';
 import { activeProcedure, procedureVoterIds, procedureBallotInput, procedureStatementReaction, procedureTestimony, executionLifeAction, hostCaseChoicePlan } from './cases/case-procedure.mjs';
 
-import { ordinaryLocalPointReplyContext, ordinaryLocalStairReplyContext, beginCausalScene, settlePlayerBoundary, applyCausalNpcBeat, finalizeCausalScene, npcMagicMenu, preparedSwapForNpcMenu, setSceneDomainStore, setSceneDeliveredMagicOffer, setSceneStageClocks } from './scenes/scene-beats.mjs';
+import { ordinaryLocalPointReplyContext, ordinaryLocalStairReplyContext, localGroupContinuationReplyContext, latestNamedPeerReplyContext, beginCausalScene, settlePlayerBoundary, applyCausalNpcBeat, finalizeCausalScene, npcMagicMenu, preparedSwapForNpcMenu, setSceneDomainStore, setSceneDeliveredMagicOffer, setSceneStageClocks } from './scenes/scene-beats.mjs';
 import { captureSceneScheduling, validateSceneScheduling } from './scenes/scene-scheduling.mjs';
 import { actorObservationId } from './characters/observation-identity.mjs';
 import { DEFAULT_RUNTIME_REVISION, runtimeRevisionById, runtimeRevisionForState, assertRuntimeJobRevision } from './content/content-revisions.mjs';
@@ -159,6 +161,15 @@ const PEOPLE = [agentProfile("emma")];
 const NOTICE = "";
 const OPTIONS = {};
 function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
+/** For new @33 unsupported receipts, the outcome is known but the candidate's
+ * explanation is not a host fact. Leave clarification and prior receipts alone. */
+export function intentResolutionReceiptMessage(plan, outcome, intentResult, blockedMessage) {
+  if (outcome.kind === 'blocked') return blockedMessage;
+  if (outcome.kind === 'unsupported' && plan.openActionVersion === 1
+    && plan.executionRevision?.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION)
+    return '本次请求未执行。当前行动判定未找到受支持的执行方式。';
+  return intentResult.summary;
+}
 /** Host-only receipt projection. Public/private transcript buckets are not the
  * enactment order. Preserve the actual conversation journal order, including
  * equal-clock causality; leave non-conversation event positions untouched. */
@@ -368,6 +379,7 @@ export class PrologueEngine {
   #sceneReplayCache = null;
   #ordinaryTerminalReplay = null;
   #creationRuntimeRevisions = Object.freeze({});
+  #playerInputVersion;
   #v2CustomAbility;
   #hiddenSupply = false;
   #getHiddenSupplyMode;
@@ -432,6 +444,9 @@ export class PrologueEngine {
     this.#caseRulesByDefault = caseRulesByDefault === true;
     if (hasIntentRuntime(runtimeRevisionId)) fail('INVALID_AGENT_JOB', '新自然意图修订只能由宿主的 v2Ordinary 选择器新建带来源的二版根。');
     this.#newRunRevision = runtimeRevisionById(runtimeRevisionId).id;
+    if (options.playerInputVersion !== undefined && (options.playerInputVersion !== 2
+      || options.creationRuntimeRevisions?.v2Ordinary !== EVENT_DIRECTOR_RUNTIME_REVISION)) fail('INVALID_AGENT_JOB');
+    this.#playerInputVersion = options.playerInputVersion;
     if (options.creationRuntimeRevisions !== undefined) {
       const dispatch = options.creationRuntimeRevisions;
       if (!dispatch || typeof dispatch !== 'object' || isProxy(dispatch) || Object.getPrototypeOf(dispatch) !== Object.prototype
@@ -553,7 +568,7 @@ export class PrologueEngine {
         this.#domainReady = true;
         // Existing databases get one current-view baseline, not a fabricated
         // replay of historical knowledge or observations for absent NPCs.
-        this.#delivery.ensureBaseline(this.#view(head));
+        this.#delivery.ensureBaseline(this.#view(head, { liveControls: false }));
         let activated = head;
         if (fresh && this.#guardRulesByDefault && this.#guardUpgradeView(activated).available) activated = this.#activateGuardRules(activated);
         if (fresh && this.#caseRulesByDefault && this.#caseItemUpgradeView(activated).available) this.#activateCaseItems(activated);
@@ -1239,7 +1254,7 @@ export class PrologueEngine {
       const opportunity = guardOpportunity(state);
       if (opportunity) this.#dice.offer(this.#domain.scope(state), opportunity, createdPlayerId(state));
     }
-    if (stageDelivery) { v0Timing('write:preview', writeStartedAt); this.#delivery.stage(this.#view(state)); v0Timing('write:view', writeStartedAt); }
+    if (stageDelivery) { v0Timing('write:preview', writeStartedAt); this.#delivery.stage(this.#view(state, { liveControls: false })); v0Timing('write:view', writeStartedAt); }
     v0Timing('write:total', writeStartedAt);
     return customRecord?.reaction || lifePublication?.reaction || null;
   }
@@ -1278,7 +1293,7 @@ export class PrologueEngine {
     if (!diceBound && this.#domainReady && before.exampleId === 'agent') this.#dice.bindTurn(id, this.#domain.scope(before));
     this.#db.prepare('INSERT INTO prologue_turns VALUES(?,?,?,?,?,?)').run(id, text, JSON.stringify(before), JSON.stringify(after.entries), before.entries.length, after.entries.length);
   }
-  #view(state, { compactOrdinaryHistory = false, ordinaryAnchorMemo } = {}) {
+  #view(state, { compactOrdinaryHistory = false, ordinaryAnchorMemo, liveControls = true } = {}) {
     const viewStartedAt = performance.now();
     let viewSegmentAt = viewStartedAt;
     const markPublicView = name => { if (!V0_SRC_TIMING_LOG) return; v0Timing(name, viewSegmentAt); viewSegmentAt = performance.now(); };
@@ -1476,7 +1491,11 @@ export class PrologueEngine {
     markPublicView('view:saveCards');
     const prototypeNotice = hasCaseOne(state) ? CASE_ONE_NOTICE : state.creation ? CREATED_NOTICE : state.exampleId === 'agent' ? AGENT_SCENARIO_NOTICE : state.exampleId === 'prototype' ? PROTOTYPE_NOTICE : state.exampleId === 'custom' ? CUSTOM_NOTICE : NOTICE;
     const branchMarker = state.fixtureBranch ? { branchNotice: '希罗放下了拨火棍。眼前的危机暂时平息。' } : {};
+    // Menus describe a live head, not an event. Never snapshot them in the outbox,
+    // initial custom-root receipt, or immutable turn receipts read during cold replay.
+    const controls = liveControls ? this.#controlSource(state, playView?.suggestions) : null;
     return assemblePlayerQueryView({
+      ...(controls ? { actionCatalog: publicControls(controls.offers, controls.canSpeak) } : {}),
       turns: visibleTurns, dailyHistory, scenePresentation, unlockedLocations: viewUnlockedLocations,
       ...(mapLayout ? { mapLayout } : {}), exampleId, bgm, player, creationView,
       generation, revision, phase, worldTime, location, characters, entries, baseSuggestions,
@@ -1773,7 +1792,7 @@ export class PrologueEngine {
   act(input) { return this.commitAction(this.prepareAction(input)); }
   #agentReceipt(input, state, accepted, message, status = accepted ? 'accepted' : 'needs_clarification') {
     return { requestId: input.requestId, presentationVersion: 1, accepted, status, message,
-      view: this.#view(state, { compactOrdinaryHistory: true }),
+      view: this.#view(state, { compactOrdinaryHistory: true, liveControls: false }),
       ...(accepted && hasIntentRuntime(state.agentRuntimeRevision) && state.agentActions.at(-1)?.actionOutcome
         ? { actionOutcome: structuredClone(state.agentActions.at(-1).actionOutcome) } : {}) };
   }
@@ -1817,6 +1836,7 @@ export class PrologueEngine {
       // Protocol support only: parent/head/text/lease checks remain mandatory in prepareAgentTurn.
       supportsExplicitNewAttempt: true,
       canRetry: !usedSceneRecovery, requestId: row.request_id, text: row.text,
+      ...(runtimePlan.playerControl && !regeneration ? { playerInput: structuredClone(runtimePlan.playerControl.request) } : {}),
       ...(runtimePlan.explicitNewAttemptOf ? { newAttemptOf: runtimePlan.explicitNewAttemptOf } : {}),
       ...(parseTestimonyCommand(row.text) ? { displayText: this.#testimonyInputDisplay(state, row.text) } : {}),
       ...(regeneration ? { operation: 'regenerate', turnId: regeneration.turnId } : {}),
@@ -1893,6 +1913,14 @@ export class PrologueEngine {
         const ordinaryAddressVersion = originalAction?.ordinaryAddressVersion
           ?? (originalJob?.status === 'committed' && originalJob.text === original.text
             ? this.#agentJobs.input(originalJob).ordinaryAddressVersion : undefined);
+        const originalPublicEvent = originalJob?.status === 'committed' && originalJob.turn_id === turnId && originalJob.text === original.text
+          ? this.#agentJobs.input(originalJob).lastCompletedPublicEvent : undefined;
+        const playerControl = originalJob?.status === 'committed' && originalJob.turn_id === turnId && originalJob.text === original.text
+          ? this.#agentJobs.input(originalJob).playerControl : undefined;
+        const originalDeferral = originalAction?.playerIntentPlan?.deferredText !== undefined;
+        if (originalDeferral && (originalJob?.status !== 'committed' || originalJob.turn_id !== turnId || originalJob.text !== original.text
+          || this.#agentJobs.input(originalJob).openActionDeferralVersion !== 1))
+          fail('INVALID_REGENERATION', '原行动缺少封存的条件后段规则，无法从当前版本补入；可以回溯后另作选择。');
         const projection = structuredClone(checkpoint);
         const itemPolicyVersion = checkpoint.itemPolicyVersion === 2 ? 2 : checkpoint.itemPolicyVersion === 1
           || runtimeRevisionForState(checkpoint).policy.sceneBeatVersion === 1 ? 1 : undefined;
@@ -1916,7 +1944,7 @@ export class PrologueEngine {
         const jobId = randomUUID();
         const initialRunPolicy = this.#domain.initialRunPolicy(checkpoint);
         row = this.#agentJobs.insert({ requestId, text: original.text, scope, actorId: createdPlayerId(checkpoint),
-          plan: { ...(effectiveRunPolicy ? { effectiveRunPolicy, runPolicyConsumersVersion: 1 } : {}), ...(checkpoint.storyLifeVersion === 1 && !hasCaseOne(checkpoint) ? { storyLifeVersion: 1 } : {}), ...(originalAction?.rootCaseOptionsVersion === 1 ? { rootCaseOptionsVersion: 1 } : {}), ...(originalAction?.objectInspectionTimingVersion === 1 ? { objectInspectionTimingVersion: 1 } : {}), ...(runtimeCapabilityId(checkpoint.agentRuntimeRevision) === 'agent-prison-runtime@8' && (hasCaseOne(checkpoint) || itemPolicyVersion === 2) ? { caseActionTimingVersion: 2 } : {}), ...guardRulePin(checkpoint), ...(!hasCaseOne(checkpoint) && runtimeRevisionForState(checkpoint).policy.sceneBeatVersion === 1
+          plan: { ...(playerControl ? { playerControl } : {}), ...(effectiveRunPolicy ? { effectiveRunPolicy, runPolicyConsumersVersion: 1 } : {}), ...(checkpoint.storyLifeVersion === 1 && !hasCaseOne(checkpoint) ? { storyLifeVersion: 1 } : {}), ...(originalAction?.rootCaseOptionsVersion === 1 ? { rootCaseOptionsVersion: 1 } : {}), ...(originalAction?.objectInspectionTimingVersion === 1 ? { objectInspectionTimingVersion: 1 } : {}), ...(runtimeCapabilityId(checkpoint.agentRuntimeRevision) === 'agent-prison-runtime@8' && (hasCaseOne(checkpoint) || itemPolicyVersion === 2) ? { caseActionTimingVersion: 2 } : {}), ...guardRulePin(checkpoint), ...(!hasCaseOne(checkpoint) && runtimeRevisionForState(checkpoint).policy.sceneBeatVersion === 1
               && checkpoint.agentRuntimeRevision !== EVENT_DIRECTOR_RUNTIME_REVISION
                && this.#getDirectorMode() === 'advisory' ? this.#captureDirector(checkpoint, scope) : {}), version: hasSoftRuntime(checkpoint) ? 7 : hasCaseOne(checkpoint) ? 4 : runtimeRevisionForState(checkpoint).policy.sceneBeatVersion === 1 ? 6 : 5, ...this.#newSceneJobExtensions(checkpoint), ...(originalAction?.hostCaseChoiceVersion === 1 ? { hostCaseChoiceVersion: 1 } : {}), ...(hasSoftRuntime(checkpoint) ? { executionBudget: SOFT_EXECUTION_BUDGET } : {}), ...(this.#ballotInstrumentVersion === 1 && parsed.intent.type === 'case' && parsed.intent.operation === 'vote' ? { ballotInstrumentVersion: 1 } : {}), ...(checkpoint.caseRuntime?.occupiedBody ? { occupiedBodyVersion: 1 } : {}), ...(checkpoint.caseRuntime?.swapLifecycle ? { swapLifecycleVersion: 1, playerTextSwapVersion: 1, playerRuntimeCommunicationVersion: 1 } : {}), ...(itemPolicyVersion === 2 && !hasCaseOne(checkpoint) ? { playerRuntimeSelfServiceVersion: 1, playerRuntimeOfferedInspectionVersion: 1, shortObservationReferenceVersion: 1 } : {}), ...(checkpoint.customAbilitySetup ? { customAbilityVersion: 1, customAbilityRefs: structuredClone(checkpoint.customAbilitySetup.selections) } : {}), ...(this.#postureActionVersion === 1 && runtimeCapabilityId(checkpoint.agentRuntimeRevision) === 'agent-prison-runtime@8' && !hasCaseOne(checkpoint) && itemPolicyVersion === 2 && this.#physicalFactsVersion === 2 ? { postureActionVersion: 1 } : {}), ...(!hasCaseOne(checkpoint) && runtimeRevisionForState(checkpoint).policy.playerPerformanceVersion === 2 ? { dialogueContextVersion: 1 } : {}), styleVersion: 1, movementGuardVersion: 1, ...(checkpoint.creation?.storyArcId === 'case-one-day3@1' ? { storyArcVersion: 1 } : {}), ...(!hasCaseOne(checkpoint) ? { causalTimingVersion: 1, ...(itemPolicyVersion !== undefined ? { itemPolicyVersion } : {}),
             ...(runtimeRevisionForState(checkpoint).policy.sceneBeatVersion === 1 ? { schedulingVersion: 1, decisionAuditVersion: 1, introductionVersion: 5,
@@ -1924,14 +1952,19 @@ export class PrologueEngine {
             executionRevision: runtimeRevisionForState(checkpoint).executionRevision,
              ...(checkpoint.agentRuntimeRevision === EVENT_DIRECTOR_RUNTIME_REVISION ? { bareReplyRootVersion: 1, cellDoorAttemptVersion: 1,
                ...([1, 2, 3].includes(ordinaryAddressVersion) ? { ordinaryAddressVersion } : {}),
-                 ...([1,2,3].includes(originalAction?.ordinaryLocalAmbientSpeechVersion) ? { ordinaryLocalAmbientSpeechVersion: originalAction.ordinaryLocalAmbientSpeechVersion } : {}),
+                ...(originalDeferral ? { openActionDeferralVersion: 1 } : {}),
+                 ...(originalPublicEvent ? { lastCompletedPublicEvent: originalPublicEvent } : {}),
+                 ...([1,2,3,5,6,7,8,9].includes(originalAction?.ordinaryLocalAmbientSpeechVersion) ? { ordinaryLocalAmbientSpeechVersion: originalAction.ordinaryLocalAmbientSpeechVersion } : {}),
                  ...(originalAction?.ordinaryLocalSearchConversationVersion === 1 ? { ordinaryLocalSearchConversationVersion: 1 } : {}),
                  ...ordinaryLocalVisualPlanPins(original.text,originalAction ?? null),
                  ...([1,2,3].includes(originalAction?.ordinaryLocalApproachVersion) ? { ordinaryLocalApproachVersion: originalAction.ordinaryLocalApproachVersion,
                    ...(originalJob?.status === 'committed' && originalJob.text === original.text
                      && this.#agentJobs.input(originalJob).localApproachHostPerformanceVersion === 1 ? { localApproachHostPerformanceVersion: 1 } : {}) } : {}),
-                ...(originalAction?.roomGroupSpeechVersion === 1 ? { roomGroupSpeechVersion: 1 } : {}),
-                ...([1, 2, 3, 4, 5, 6, 7, 8].includes(originalAction?.ordinaryDialogueSequenceVersion) ? { ordinaryDialogueSequenceVersion: originalAction.ordinaryDialogueSequenceVersion } : {}) } : {}),
+                ...([1,2].includes(originalAction?.roomSpeechCompositionVersion) ? { roomSpeechCompositionVersion: originalAction.roomSpeechCompositionVersion } : {}),
+                 ...(originalAction?.roomGroupSpeechVersion === 1 || isLocalCohortDialogueSequence(originalAction?.ordinaryDialogueSequenceVersion)
+                   ? { roomGroupSpeechVersion: 1 } : {}),
+                ...([5,6,7,8,9].includes(originalAction?.ordinaryLocalAmbientSpeechVersion) ? { ordinaryDialogueSequenceVersion: 1 }
+                   : ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(originalAction?.ordinaryDialogueSequenceVersion) ? { ordinaryDialogueSequenceVersion: originalAction.ordinaryDialogueSequenceVersion } : {}) } : {}),
               ...(scenePresentation === 'novel' ? { novelScenePresentationVersion: 1, narrationPacingVersion: hasSoftRuntime(checkpoint) ? 3 : 1 } : {}),
             ...(initialRunPolicy === undefined ? {} : { initialRunPolicy }),
             ...(runtimeRevisionForState(checkpoint).policy.playerPerformanceVersion === 2 ? { performanceVersion: 2, caseRecallVersion: 1 } : {}), perceptionVersion: 1, jobId, intentHint: this.#narrativeHint(parsed.intent),
@@ -2007,12 +2040,13 @@ export class PrologueEngine {
     if (scope.branchId !== row.branch_id || this.#agentJobs.active(state.generation)?.job_id !== row.job_id) return undefined;
     return this.#agentJobs.sceneRecoveryTask(row, plan, scope.commitRef);
   }
-  #prepareAgentSceneRecovery(input) {
+  #prepareAgentSceneRecovery(input, playerControl) {
     const { requestId, text, expectedGeneration, expectedRevision } = input;
     return this.#transaction(() => {
       const state = this.#state();
       const row = this.#agentJobs.getByRequest(requestId);
       const reject = () => fail('INVALID_SCENE_RECOVERY', '当前行动没有可用的一次性旁白恢复。');
+      if (row && !isDeepStrictEqual(this.#agentJobs.input(row).playerControl, playerControl)) reject();
       if (!row || row.text !== text || row.generation !== expectedGeneration || row.base_revision !== expectedRevision
         || state.generation !== expectedGeneration) reject();
       const scope = this.#domain.scope(state);
@@ -2038,10 +2072,48 @@ export class PrologueEngine {
         stopReason: hostSceneDocument(task.context.data.events).stopReason };
     }, { reuseVerifiedCommitBytes: true, reuseExactPlanReads: true });
   }
+  #controlSource(state, visibleSuggestions) {
+    if (state.playerInputVersion !== 2 || state.agentRuntimeRevision !== EVENT_DIRECTOR_RUNTIME_REVISION
+      || !this.#domainReady || state.completed || hasCaseOne(state) || state.guardReaction?.pending
+      || state.guardReaction?.detention || state.caseRuntime?.occupiedBody
+      || ![undefined, null, 'daily', 'discovery', 'investigation', 'aftermath'].includes(activeProcedure(state)?.stage)) return null;
+    const policy = this.#domain.effectiveRunPolicy(state)?.pin;
+    if (requiresInitialBoundaryReview(adjudicationPolicy({ initialRunPolicy: this.#domain.initialRunPolicy(state),
+      effectiveRunPolicy: policy, runPolicyConsumersVersion: 1 }))) return null;
+    const projected = runtimeItemProjection(state);
+    return withRunBoundary(state, policy, () => {
+      const scene = causalPlayerScene(projected);
+      if (scene.confinement?.returnRequired || !scene.roomId || scene.roomId === 'unavailable') return null;
+      const labels = new Set(visibleSuggestions ?? agentPlayView(projected).suggestions);
+      const offers = controlOptions(scene).filter(item => labels.has(item.label));
+      const canSpeak = actorForState(state, createdPlayerId(state))?.communication === 'speech';
+      return { offers, canSpeak };
+    });
+  }
+  #resolveControl(input) {
+    const request = readControl(input);
+    const { requestId, expectedGeneration, expectedRevision } = input;
+    return this.#transaction(() => {
+      const state = this.#state();
+      const existing = this.#agentJobs.getByRequest(requestId);
+      if (existing) {
+        const plan = this.#agentJobs.input(existing);
+        if (plan.regeneration || existing.generation !== expectedGeneration || existing.base_revision !== expectedRevision
+          || !isDeepStrictEqual(plan.playerControl?.request, request)) fail('IDEMPOTENCY_CONFLICT', '本请求已绑定其他行动。');
+        return plan.playerControl;
+      }
+      if (expectedGeneration !== state.generation) fail('STALE_GENERATION', '当前游戏已变化，请刷新。');
+      if (expectedRevision !== state.revision) fail('STALE_REVISION', '场景已变化，请重新选择行动。');
+      if (this.#db.prepare('SELECT 1 FROM prologue_requests WHERE request_id=?').get(requestId)) fail('IDEMPOTENCY_CONFLICT');
+      const source = this.#controlSource(state);
+      if (!source) fail('INVALID_PLAYER_INPUT', '此场景当前没有快捷行动。');
+      return bindControl(request, source.offers, source.canSpeak);
+    }, { readOnly: true });
+  }
   prepareAgentTurn(input = {}, { scenePresentation } = {}) {
     const startedAt = performance.now();
     try {
-    const { requestId, text, expectedGeneration, expectedRevision, newAttemptOf, recoverScene } = input;
+    const { requestId, expectedGeneration, expectedRevision, newAttemptOf, recoverScene } = input;
     if (recoverScene !== undefined || Object.hasOwn(input, 'recoverScene')) {
       const flag = Object.getOwnPropertyDescriptor(input, 'recoverScene');
       if (!flag?.enumerable || flag.value !== true || Object.hasOwn(input, 'newAttemptOf') || newAttemptOf !== undefined)
@@ -2049,10 +2121,12 @@ export class PrologueEngine {
     }
     if (newAttemptOf !== undefined && (typeof newAttemptOf !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u.test(newAttemptOf) || newAttemptOf === requestId)) fail('INVALID_NEW_ATTEMPT', '请明确关联另一条失败的普通行动。');
     if (typeof requestId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u.test(requestId)) fail('INVALID_REQUEST_ID', '请求标识格式错误。');
+    const playerControl = input.version === 2 ? this.#resolveControl(input) : undefined;
+    const text = playerControl?.text ?? input.text;
     if (typeof text !== 'string' || !text.trim() || text.length > 2000) fail('INVALID_TEXT', '请输入不超过两千字的发言或行动。');
     requestVersion({ expectedGeneration, expectedRevision });
-    if (recoverScene === true) return this.#prepareAgentSceneRecovery(input);
-    const magicRoute = newAttemptOf === undefined ? this.#routePlayerMagicText(input) : null;
+    if (recoverScene === true) return this.#prepareAgentSceneRecovery({ requestId, text, expectedGeneration, expectedRevision, recoverScene }, playerControl);
+    const magicRoute = !playerControl && newAttemptOf === undefined ? this.#routePlayerMagicText(input) : null;
     if (magicRoute) return magicRoute;
     return this.#transaction(() => {
       this.#assertNotCustomRootRequest(requestId);
@@ -2060,6 +2134,12 @@ export class PrologueEngine {
       // Check an existing new request's immutable binding before receipt/version
       // replay. A committed duplicate must not require its parent to remain failed.
       const boundAttempt = this.#agentJobs.getByRequest(requestId);
+      if (boundAttempt && !playerControl && this.#agentJobs.input(boundAttempt).playerControl) fail('IDEMPOTENCY_CONFLICT');
+      if (newAttemptOf !== undefined && !boundAttempt) {
+        const parent = this.#agentJobs.getByRequest(newAttemptOf);
+        if (parent && !isDeepStrictEqual(this.#agentJobs.input(parent).playerControl?.request, playerControl?.request))
+          fail('INVALID_NEW_ATTEMPT', '新尝试须保留原行动及顺序。');
+      }
       if (newAttemptOf !== undefined && boundAttempt
         && this.#agentJobs.input(boundAttempt).explicitNewAttemptOf !== newAttemptOf)
         fail('INVALID_NEW_ATTEMPT', '此请求编号已绑定另一项操作。');
@@ -2183,7 +2263,7 @@ export class PrologueEngine {
         const effectiveRunPolicy = this.#domain.effectiveRunPolicy(state)?.pin;
         const hiddenSupplyCapability = this.#domain.hiddenSupplyJob(state);
         const ordinary = withRunBoundary(state, effectiveRunPolicy, () => parseAgentIntent(parseProjection, text, { scheduleWaitVersion }));
-        const courtChoice = ordinary.accepted ? withRunBoundary(state, effectiveRunPolicy, () => hostCaseChoicePlan(parseProjection, text)) : null;
+        const courtChoice = !playerControl && ordinary.accepted ? withRunBoundary(state, effectiveRunPolicy, () => hostCaseChoicePlan(parseProjection, text)) : null;
         const parsed = courtChoice || ordinary;
         const actionLimit = hasCaseOne(state) ? 256 : Number.MAX_SAFE_INTEGER;
         if (!parsed.accepted || state.agentActions.length >= actionLimit) {
@@ -2199,31 +2279,39 @@ export class PrologueEngine {
         const jobId = randomUUID(); const questionKey = `question:${jobId}`; const answerKey = `answer:${jobId}`;
         const initialRunPolicy = this.#domain.initialRunPolicy(state);
         const casePolicy = effectiveRunPolicy?.source?.adoptedCommitRef ? effectiveRunPolicy.playPolicy.cases : initialRunPolicy?.playPolicy?.cases;
-        const privateReflection = !courtChoice && canCapturePrivateReflection(state)
+        const privateReflection = !playerControl && !courtChoice && canCapturePrivateReflection(state)
           && !requiresInitialBoundaryReview(adjudicationPolicy({ initialRunPolicy, effectiveRunPolicy, runPolicyConsumersVersion: 1 }))
           && Boolean(currentPrivateReflection(text));
         // Only new case-allowed jobs opt in; preserve v12 ordinary evidence and pending plans.
         const npcActPreflight = this.#npcActPreflight >= 13 && casePolicy !== 'allowed' ? 12 : this.#npcActPreflight;
         const intentHint = privateReflection ? { type: 'reflect' } : this.#narrativeHint(parsed.intent);
+        const inferSource = !playerControl && intentHint.type === 'interpret';
         const executionRevision = runtimeRevisionForState(state).executionRevision;
-         const localConditionalWait = newAttemptOf===undefined && executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION
-           && !courtChoice && intentHint.type==='interpret' && localConditionalWaitSource(text)
+         const lastCompletedPublicEvent = executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION && inferSource
+           ? this.#domain.lastCompletedPublicEvent(state, actorId) : undefined;
+          const localConditionalWait = newAttemptOf===undefined && executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION
+           && !courtChoice && inferSource && localConditionalWaitSource(text)
            && !requiresInitialBoundaryReview(adjudicationPolicy({initialRunPolicy,effectiveRunPolicy,runPolicyConsumersVersion:1}))
            && proveLocalConditionalWait(parseProjection,actorId,text);
          let localTravel;
          if (newAttemptOf===undefined && executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION
-           && !courtChoice && intentHint.type==='interpret'
+           && !courtChoice && inferSource
            && !requiresInitialBoundaryReview(adjudicationPolicy({initialRunPolicy,effectiveRunPolicy,runPolicyConsumersVersion:1}))) {
            if (localTravelAttemptSource(text) && proveLocalTravelAttempt(parseProjection,actorId,text)) localTravel=1;
            else if (localTravelAttemptSource(text,undefined,2) && proveLocalTravelAttempt(parseProjection,actorId,text,2)) localTravel=2;
          }
-        const groupSpeech = localTravel===1 || executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION && intentHint.type === 'interpret'
+        const roomSpeechComposition = !localConditionalWait && !localTravel && !courtChoice && newAttemptOf === undefined
+           && executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION && inferSource
+           && !requiresInitialBoundaryReview(adjudicationPolicy({ initialRunPolicy, effectiveRunPolicy, runPolicyConsumersVersion: 1 }))
+           && (this.#roomSpeechCompositionProof(parseProjection,actorId,text,1) ? 1
+              : this.#roomSpeechCompositionProof(parseProjection,actorId,text,2) ? 2 : undefined);
+         const groupSpeech = localTravel===1 || roomSpeechComposition || executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION && inferSource
           && roomGroupSpeechSource(text, causalPlayerScene(parseProjection)) && roomGroupSpeechAudience(parseProjection).length >= 3;
-        const localSearch = executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION && intentHint.type==='interpret'
+        const localSearch = executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION && inferSource
            && !localTravel && !localConditionalWait && !groupSpeech && !parseProjection.caseRuntime?.occupiedBody && actorForState(parseProjection,actorId)?.communication==='speech'
            && localSearchConversationDomain(text) && ordinaryLocalSearchSource(text,this.#observedOrientationScene(parseProjection,actorId).scene);
           let ambientSpeech;
-          if (executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION && intentHint.type==='interpret'
+          if (executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION && inferSource
             && !localTravel && !localConditionalWait && !groupSpeech && !parseProjection.caseRuntime?.occupiedBody && actorForState(parseProjection,actorId)?.communication==='speech') {
             if (localAmbientSpeechDomain(text) && ordinaryLocalAmbientSpeechSource(text,this.#observedOrientationScene(parseProjection,actorId).scene)) ambientSpeech=1;
             else if (localAmbientSpeechDomain(text,2) && recentLocalWaitProposal(parseProjection,actorId,roomGroupSpeechAudience(parseProjection))
@@ -2232,17 +2320,31 @@ export class PrologueEngine {
               && ordinaryLocalAmbientSpeechSource(text,this.#observedOrientationScene(parseProjection,actorId).scene,3)) ambientSpeech=3;
             else if (newAttemptOf===undefined && localAmbientSpeechDomain(text,4)
               && this.#openOrientationIntentProof(parseProjection,actorId,text,{initialRunPolicy,effectiveRunPolicy,runPolicyConsumersVersion:1})) ambientSpeech=4;
+             else if (newAttemptOf===undefined && !localSearch && localAmbientSpeechDomain(text,5)
+               && this.#ownLocalCallIntentProof(parseProjection,actorId,text,{initialRunPolicy,effectiveRunPolicy,runPolicyConsumersVersion:1})) ambientSpeech=5;
+              else if (newAttemptOf===undefined && !localSearch && localAmbientSpeechDomain(text,6)
+                && this.#waitRoomQuestionIntentProof(parseProjection,actorId,text,{initialRunPolicy,effectiveRunPolicy,runPolicyConsumersVersion:1})) ambientSpeech=6;
           }
-          let localApproach;
-          if (executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION && intentHint.type==='interpret'
+           if (!ambientSpeech && newAttemptOf===undefined && executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION
+             && inferSource && !localTravel && !localConditionalWait && !groupSpeech && !localSearch
+             && localAmbientSpeechDomain(text,7)
+             && this.#standaloneWaitIntentProof(parseProjection,actorId,text,{initialRunPolicy,effectiveRunPolicy,runPolicyConsumersVersion:1})) ambientSpeech=7;
+            if (!ambientSpeech && newAttemptOf===undefined && !courtChoice && executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION
+              && inferSource && !localTravel && !localConditionalWait && !groupSpeech && !localSearch
+              && (localAmbientSpeechDomain(text,8) || localAmbientSpeechDomain(text,9))) {
+              const source=localAmbientSpeechDomain(text,8) ? 8 : 9;
+              if (this.#guardAftermathIntentProof(parseProjection,actorId,text,{initialRunPolicy,effectiveRunPolicy,runPolicyConsumersVersion:1},source)) ambientSpeech=source;
+            }
+            let localApproach;
+          if (executionRevision.revisionId===EVENT_DIRECTOR_RUNTIME_REVISION && inferSource
             && !localTravel && !localConditionalWait && !groupSpeech && !parseProjection.caseRuntime?.occupiedBody && actorForState(parseProjection,actorId)?.communication==='speech') {
             if (localApproachDomain(text)) localApproach=1;
             else if (localApproachDomain(text,2) && ordinaryLocalApproachSource(text,this.#observedOrientationScene(parseProjection,actorId).scene,2)) localApproach=2;
             else if (newAttemptOf===undefined && localApproachDomain(text,3)
               && this.#hostReadinessIntentProof(parseProjection,actorId,text,{initialRunPolicy,effectiveRunPolicy,runPolicyConsumersVersion:1})) localApproach=3;
           }
-         let sequenceVersion = ambientSpeech || localSearch ? 1 : undefined;
-         if (!localTravel && !localConditionalWait && !ambientSpeech && !localSearch && executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION && intentHint.type === 'interpret'
+         let sequenceVersion = ambientSpeech || localSearch ? 1 : undefined, groupContinuation;
+         if (!roomSpeechComposition && !localTravel && !localConditionalWait && !ambientSpeech && !localSearch && executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION && inferSource
            && !parseProjection.caseRuntime?.occupiedBody && actorForState(parseProjection, actorId)?.communication === 'speech'
            && /[「」『』“”"]/u.test(text)) {
            const pointReply = (newAttemptOf === undefined || linkedLocalPointReply) && !groupSpeech && !localApproach && localPointReplySequenceDomain(text)
@@ -2259,8 +2361,47 @@ export class PrologueEngine {
             else if (this.#roomShiftDialogueSequence(parseProjection, actorId, text)) sequenceVersion = 3;
             else {
               const local = this.#localDialogueSequence(parseProjection, actorId, text);
-              if (!local && !groupSpeech && this.#boundLocalSpeechSequence(parseProjection, actorId, text)) sequenceVersion = 4;
-              else if (!groupSpeech && observedOrientationSequenceDomain(text)) {
+               const peerSequenceVersion = !local && !groupSpeech && !localApproach && !courtChoice && newAttemptOf === undefined
+                 && !requiresInitialBoundaryReview(adjudicationPolicy({ initialRunPolicy, effectiveRunPolicy, runPolicyConsumersVersion: 1 }))
+                 && localComposedDialogueDomain(text, LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION)
+                 && this.#freshPeerSequenceVersion(parseProjection, actorId, text);
+               const localCohortBridgeVersion = !local && !groupSpeech && !localApproach && !courtChoice && newAttemptOf===undefined
+                 && !requiresInitialBoundaryReview(adjudicationPolicy({initialRunPolicy,effectiveRunPolicy,runPolicyConsumersVersion:1}))
+                 && [LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION,LOCAL_CARRIED_GAZE_SEQUENCE_VERSION,LOCAL_INLINE_SAID_SEQUENCE_VERSION].find(version=>
+                   localComposedDialogueDomain(text,version)
+                   && this.#boundLocalSpeechSequence(parseProjection,actorId,text,version));
+               if (!local && !groupSpeech && this.#boundLocalSpeechSequence(parseProjection, actorId, text)) sequenceVersion = 4;
+               else if (localCohortBridgeVersion) {
+                 sequenceVersion=localCohortBridgeVersion;
+                 groupContinuation=true;
+               }
+              else if (!local && !groupSpeech && !localApproach && !courtChoice && newAttemptOf === undefined
+                 && !requiresInitialBoundaryReview(adjudicationPolicy({ initialRunPolicy, effectiveRunPolicy, runPolicyConsumersVersion: 1 }))
+                 && localSalutationSequenceDomain(text)
+                  && !this.#boundLocalSpeechSequence(parseProjection, actorId, text, LOCAL_GROUP_CONTINUATION_VERSION)) {
+                  sequenceVersion = LOCAL_SALUTATION_SEQUENCE_VERSION;
+                  groupContinuation = this.#boundLocalSpeechSequence(parseProjection, actorId, text, sequenceVersion);
+                }
+                else if (!local && !groupSpeech && !localApproach && !courtChoice && newAttemptOf === undefined
+                  && !requiresInitialBoundaryReview(adjudicationPolicy({ initialRunPolicy, effectiveRunPolicy, runPolicyConsumersVersion: 1 }))
+                  && localGroupContinuationDomain(text)) {
+                 sequenceVersion = LOCAL_GROUP_CONTINUATION_VERSION;
+                 groupContinuation = this.#boundLocalSpeechSequence(parseProjection, actorId, text, sequenceVersion);
+               }
+               else if (!local && !groupSpeech && !localApproach && !courtChoice && newAttemptOf === undefined
+                   && !requiresInitialBoundaryReview(adjudicationPolicy({ initialRunPolicy, effectiveRunPolicy, runPolicyConsumersVersion: 1 }))
+                   && localOpenSpeechSequenceDomain(text)) {
+                   const { scene } = this.#observedOrientationScene(parseProjection, actorId);
+                   // Do not retarget a literal same-peer sequence the existing
+                   // addressed grammar already understands.
+                   if (scene.replyPeer && ordinaryDialogueSequence(text, scene, scene.replyPeer, 1)) sequenceVersion = 1;
+                   else {
+                     sequenceVersion = LOCAL_OPEN_SPEECH_SEQUENCE_VERSION;
+                     groupContinuation = this.#boundLocalSpeechSequence(parseProjection, actorId, text, sequenceVersion);
+                   }
+                 } else if (peerSequenceVersion) {
+                     sequenceVersion = peerSequenceVersion;
+                  } else if (!groupSpeech && observedOrientationSequenceDomain(text)) {
                 const perception = this.#observedOrientationScene(parseProjection, actorId);
                 const peer = perception.scene.replyPeer;
                 const unambiguous = ordinaryDialogueSequence(text, perception.scene, peer, 5);
@@ -2283,20 +2424,25 @@ export class PrologueEngine {
           : !hasCaseOne(state) && runtimeRevisionForState(state).policy.sceneBeatVersion === 1 && this.#getDirectorMode() === 'advisory'
             ? this.#captureDirector(state, scope) : {};
         row = this.#agentJobs.insert({ requestId, text, scope, actorId,
-          plan: { ...(effectiveRunPolicy ? { effectiveRunPolicy, runPolicyConsumersVersion: 1 } : {}), ...(hiddenSupplyCapability ? { hiddenSupplyCapability } : {}), ...(hiddenSupplyCapability?.lifecycle === 1 ? { hiddenSupplyMode } : {}), ...(newAttemptOf === undefined ? {} : { explicitNewAttemptOf: newAttemptOf }), ...(state.storyLifeVersion === 1 && !hasCaseOne(state) ? { storyLifeVersion: 1 } : {}), ...(canCaptureRootCaseOptions(state) ? { rootCaseOptionsVersion: 1 } : {}), ...(runtimeCapabilityId(state.agentRuntimeRevision) === 'agent-prison-runtime@8' && !hasCaseOne(state) && itemPolicyVersion === 2 && runtimeRevisionForState(state).policy.sceneBeatVersion === 1 ? { objectInspectionTimingVersion: 1 } : {}), ...(runtimeCapabilityId(state.agentRuntimeRevision) === 'agent-prison-runtime@8' && (hasCaseOne(state) || itemPolicyVersion === 2) ? { caseActionTimingVersion: 2 } : {}), ...guardRulePin(state), ...director, ...(privateReflection ? { privateReflectionVersion: 1 } : {}), version: hasSoftRuntime(state) ? 7 : hasCaseOne(state) ? 4 : runtimeRevisionForState(state).policy.sceneBeatVersion === 1 ? 6 : 5, ...this.#newSceneJobExtensions(state), ...(courtChoice?.accepted ? { hostCaseChoiceVersion: 1 } : {}), ...(hasSoftRuntime(state) ? { executionBudget: SOFT_EXECUTION_BUDGET } : {}), ...(this.#ballotInstrumentVersion === 1 && parsed.intent.type === 'case' && parsed.intent.operation === 'vote' ? { ballotInstrumentVersion: 1 } : {}), ...(state.caseRuntime?.occupiedBody ? { occupiedBodyVersion: 1 } : {}), ...(state.caseRuntime?.swapLifecycle ? { swapLifecycleVersion: 1, playerTextSwapVersion: 1, playerRuntimeCommunicationVersion: 1 } : {}), ...(itemPolicyVersion === 2 && !hasCaseOne(state) ? { playerRuntimeSelfServiceVersion: 1, playerRuntimeOfferedInspectionVersion: 1, shortObservationReferenceVersion: 1 } : {}), ...(state.customAbilitySetup ? { customAbilityVersion: 1, customAbilityRefs: structuredClone(state.customAbilitySetup.selections) } : {}), ...(this.#postureActionVersion === 1 && runtimeCapabilityId(state.agentRuntimeRevision) === 'agent-prison-runtime@8' && !hasCaseOne(state) && itemPolicyVersion === 2 && this.#physicalFactsVersion === 2 ? { postureActionVersion: 1 } : {}), ...(!hasCaseOne(state) && runtimeRevisionForState(state).policy.playerPerformanceVersion === 2 ? { dialogueContextVersion: 1 } : {}), styleVersion: 1, movementGuardVersion: 1, ...(state.creation?.storyArcId === 'case-one-day3@1' ? { storyArcVersion: 1 } : {}), ...(!hasCaseOne(state) ? { causalTimingVersion: 1, ...(itemPolicyVersion !== undefined ? { itemPolicyVersion } : {}),
+          plan: { ...(playerControl ? { playerControl } : {}), ...(effectiveRunPolicy ? { effectiveRunPolicy, runPolicyConsumersVersion: 1 } : {}), ...(hiddenSupplyCapability ? { hiddenSupplyCapability } : {}), ...(hiddenSupplyCapability?.lifecycle === 1 ? { hiddenSupplyMode } : {}), ...(newAttemptOf === undefined ? {} : { explicitNewAttemptOf: newAttemptOf }), ...(state.storyLifeVersion === 1 && !hasCaseOne(state) ? { storyLifeVersion: 1 } : {}), ...(canCaptureRootCaseOptions(state) ? { rootCaseOptionsVersion: 1 } : {}), ...(runtimeCapabilityId(state.agentRuntimeRevision) === 'agent-prison-runtime@8' && !hasCaseOne(state) && itemPolicyVersion === 2 && runtimeRevisionForState(state).policy.sceneBeatVersion === 1 ? { objectInspectionTimingVersion: 1 } : {}), ...(runtimeCapabilityId(state.agentRuntimeRevision) === 'agent-prison-runtime@8' && (hasCaseOne(state) || itemPolicyVersion === 2) ? { caseActionTimingVersion: 2 } : {}), ...guardRulePin(state), ...director, ...(privateReflection ? { privateReflectionVersion: 1 } : {}), version: hasSoftRuntime(state) ? 7 : hasCaseOne(state) ? 4 : runtimeRevisionForState(state).policy.sceneBeatVersion === 1 ? 6 : 5, ...this.#newSceneJobExtensions(state), ...(courtChoice?.accepted ? { hostCaseChoiceVersion: 1 } : {}), ...(hasSoftRuntime(state) ? { executionBudget: SOFT_EXECUTION_BUDGET } : {}), ...(this.#ballotInstrumentVersion === 1 && parsed.intent.type === 'case' && parsed.intent.operation === 'vote' ? { ballotInstrumentVersion: 1 } : {}), ...(state.caseRuntime?.occupiedBody ? { occupiedBodyVersion: 1 } : {}), ...(state.caseRuntime?.swapLifecycle ? { swapLifecycleVersion: 1, playerTextSwapVersion: 1, playerRuntimeCommunicationVersion: 1 } : {}), ...(itemPolicyVersion === 2 && !hasCaseOne(state) ? { playerRuntimeSelfServiceVersion: 1, playerRuntimeOfferedInspectionVersion: 1, shortObservationReferenceVersion: 1 } : {}), ...(state.customAbilitySetup ? { customAbilityVersion: 1, customAbilityRefs: structuredClone(state.customAbilitySetup.selections) } : {}), ...(this.#postureActionVersion === 1 && runtimeCapabilityId(state.agentRuntimeRevision) === 'agent-prison-runtime@8' && !hasCaseOne(state) && itemPolicyVersion === 2 && this.#physicalFactsVersion === 2 ? { postureActionVersion: 1 } : {}), ...(!hasCaseOne(state) && runtimeRevisionForState(state).policy.playerPerformanceVersion === 2 ? { dialogueContextVersion: 1 } : {}), styleVersion: 1, movementGuardVersion: 1, ...(state.creation?.storyArcId === 'case-one-day3@1' ? { storyArcVersion: 1 } : {}), ...(!hasCaseOne(state) ? { causalTimingVersion: 1, ...(itemPolicyVersion !== undefined ? { itemPolicyVersion } : {}),
             ...(runtimeRevisionForState(state).policy.sceneBeatVersion === 1 ? { schedulingVersion: 1, decisionAuditVersion: 1, introductionVersion: 5,
               ...(scheduleWaitVersion !== undefined ? { scheduleWaitVersion } : {}), ...this.#npcMagicCastPin(state) } : {}) } : {}), contentFingerprint: runtimeRevisionForState(state).content.fingerprint,
             executionRevision,
              ...(state.agentRuntimeRevision === EVENT_DIRECTOR_RUNTIME_REVISION ? { bareReplyRootVersion: 1, cellDoorAttemptVersion: 1, ordinaryAddressVersion: 3 } : {}),
-                ...(localConditionalWait ? {localConditionalWaitVersion:1} : {}),
+             ...(newAttemptOf === undefined && executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION && inferSource
+               && !localConditionalWait && !localTravel && !groupSpeech && !sequenceVersion && !localApproach && !ambientSpeech && !localSearch
+               && deferredOpenActionOffset(text) !== undefined ? { openActionDeferralVersion: 1 } : {}),
+                ...(lastCompletedPublicEvent ? { lastCompletedPublicEvent } : {}),
+                 ...(localConditionalWait ? {localConditionalWaitVersion:1} : {}),
                 ...(localTravel ? {localTravelAttemptVersion:localTravel} : {}),
-              ...(groupSpeech || sequenceVersion === 4 ? { roomGroupSpeechVersion: 1 } : {}),
+                 ...(roomSpeechComposition ? { roomSpeechCompositionVersion: roomSpeechComposition } : {}),
+              ...((groupSpeech && roomSpeechComposition!==2) || sequenceVersion === 4 || groupContinuation ? { roomGroupSpeechVersion: 1 } : {}),
                ...(sequenceVersion ? { ordinaryDialogueSequenceVersion: sequenceVersion } : {}),
                 ...(localApproach ? { ordinaryLocalApproachVersion: localApproach, localApproachHostPerformanceVersion: 1 } : {}),
                  ...(localApproach===3 ? {localReadinessHostIntentVersion:1} : {}),
                  ...(ambientSpeech ? { ordinaryLocalAmbientSpeechVersion: ambientSpeech } : {}),
                  ...(localSearch ? { ordinaryLocalSearchConversationVersion: 1 } : {}),
-                 ...(executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION ? ordinaryLocalVisualPlanPins(text) : {}),
+                  ...(!playerControl && executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION ? ordinaryLocalVisualPlanPins(text) : {}),
               ...(scenePresentation === 'novel' ? novelFirstPresentation(
                  { novelScenePresentationVersion: 1, narrationPacingVersion: hasSoftRuntime(state) ? 3 : 1 },
                  executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION && newAttemptOf === undefined
@@ -2329,6 +2475,17 @@ export class PrologueEngine {
       const plan = this.#agentJobs.input(row);
       if (plan.privateReflectionVersion === 1)
         return { kind: 'immediate', receipt: this.#completePrivateReflection(row, state, plan, leaseToken) };
+      const expired = existing && row.request_id === requestId && this.#agentJobs.expiredOrdinarySceneClock(row, plan);
+      if (expired) {
+        // Inspect only already sealed work. Normal stage preparation can add
+        // tasks or seal missing receipts, which cannot qualify an expired job.
+        return { kind: 'model', staged: true, jobId: row.job_id, actorId: row.actor_id, leaseToken,
+          scope: { actorId: row.actor_id, branchId: row.branch_id, generation: row.generation, revision: row.base_revision },
+          tasks: [], completedTaskCount: this.#agentJobs.taskSummary(row).completedTasks,
+          executionBudget: plan.executionBudget, persistentExecution: expired.ledger, ordinaryAdmissionVersion: 1,
+          novelScenePresentationVersion: 1, expiredOrdinaryResume: true,
+          sceneExecutionBudget: runtimeRevisionForState(state).policy.sceneExecutionBudget };
+      }
       if ([2, 3, 4, 5, 6, 7].includes(plan.version)) {
         const prepared = this.#prepareNarrativeStage(row, state, plan, leaseToken);
         return manualNpcResume && prepared.kind === 'model' ? { ...prepared, manualNpcResume: true } : prepared;
@@ -2352,7 +2509,7 @@ export class PrologueEngine {
     const receipt = this.#agentReceipt({ requestId: row.request_id }, next, true, '这个念头留在心里，接下来仍由你决定。');
     this.#rememberAgentReceipt({ requestId: row.request_id, text: row.text }, next, receipt);
     this.#agentJobs.commit(row, leaseToken, { turnId, receipt, review: { policy: 'private-reflection@1' } });
-    this.#delivery.stage(this.#view(next, { compactOrdinaryHistory: true }));
+    this.#delivery.stage(this.#view(next, { compactOrdinaryHistory: true, liveControls: false }));
     return receipt;
   }
   #privateDirectorMode() {
@@ -2704,7 +2861,7 @@ export class PrologueEngine {
       readable: materialReadableProjection(projected, createdPlayerId(projected)) });
     const scene = projectedScene.scene;
     if (!composer && [2, 3].includes(plan.ordinaryAddressVersion)) {
-      Object.assign(scene, this.#playerReplyContext(projected, createdPlayerId(projected), projectedScene, plan));
+      Object.assign(scene, this.#playerReplyContext(projected, createdPlayerId(projected), projectedScene, plan, row.text));
     }
     // Only the real current source projection enters the new authority packet.
     // Do not inherit old v1 optics or document/action-derived material overlays.
@@ -2870,6 +3027,8 @@ export class PrologueEngine {
         context = { version: hasIntentAdmissionRuntime(plan) ? 7 : plan.intentContractVersion === 2 ? 6 : [1, 2].includes(plan.intentContractVersion) ? 3 : plan.initialRunPolicy.version, role, principal: { kind: 'service', id: 'world_adjudicator' }, slot: id, ...(plan.intentContractVersion === 2 ? { purpose: hasIntentAdmissionRuntime(plan) ? INTENT_ADMISSION_PURPOSE : 'intent-plan@2' } : {}),
           scope: { principalId: WORLD_SERVICE_PRINCIPAL, ...scope },
           data: { viewpointActorId, ...context.data, ...(plan.openActionVersion === 1 ? { openActionVersion: 1 } : {}),
+             ...(plan.openActionDeferralVersion === 1 ? { openActionDeferralVersion: 1 } : {}),
+              ...(plan.lastCompletedPublicEvent ? { lastCompletedPublicEvent: plan.lastCompletedPublicEvent } : {}),
               ...(plan.localConditionalWaitVersion===1 ? {localConditionalWaitVersion:1} : {}),
               ...([1,2].includes(plan.localTravelAttemptVersion) ? {localTravelAttemptVersion:plan.localTravelAttemptVersion} : {}),
              ...(plan.localReadinessHostIntentVersion===1 ? {localReadinessHostIntentVersion:1} : {}),
@@ -3008,7 +3167,7 @@ export class PrologueEngine {
       if (fresh.caseRuntime) perception.scene.caseRuntime = fresh.caseRuntime;
     }
     if ([2, 3].includes(plan.ordinaryAddressVersion)) {
-      Object.assign(perception.scene, this.#playerReplyContext(planningState, playerId, perception, plan));
+      Object.assign(perception.scene, this.#playerReplyContext(planningState, playerId, perception, plan, row.text));
     }
     // Human-only passage capabilities are not model instructions. In
     // particular do not inflate the actor packet with every reaction button.
@@ -3018,11 +3177,12 @@ export class PrologueEngine {
       const ordinary = plan.version === 7 ? this.#domain.ordinaryScriptSources(state) : null;
       return prepared([narrative('intent', 'intent_parser', { rawInput: row.text, scene: perception.scene,
          ...([1, 2, 3].includes(plan.ordinaryAddressVersion) ? { ordinaryAddressVersion: plan.ordinaryAddressVersion } : {}),
-          ...([1,2,3,4].includes(plan.ordinaryLocalAmbientSpeechVersion) ? { ordinaryLocalAmbientSpeechVersion: plan.ordinaryLocalAmbientSpeechVersion } : {}),
+          ...([1,2,3,4,5,6,7,8,9].includes(plan.ordinaryLocalAmbientSpeechVersion) ? { ordinaryLocalAmbientSpeechVersion: plan.ordinaryLocalAmbientSpeechVersion } : {}),
           ...(plan.ordinaryLocalSearchConversationVersion === 1 ? { ordinaryLocalSearchConversationVersion: 1 } : {}),
           ...([1,2,3].includes(plan.ordinaryLocalApproachVersion) ? { ordinaryLocalApproachVersion: plan.ordinaryLocalApproachVersion } : {}),
          ...(plan.roomGroupSpeechVersion === 1 ? { roomGroupSpeechVersion: 1 } : {}),
-          ...([1, 2, 3, 4, 5, 6, 7, 8].includes(plan.ordinaryDialogueSequenceVersion) ? { ordinaryDialogueSequenceVersion: plan.ordinaryDialogueSequenceVersion } : {}),
+           ...([1,2].includes(plan.roomSpeechCompositionVersion) ? { roomSpeechCompositionVersion: plan.roomSpeechCompositionVersion } : {}),
+          ...(ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(plan.ordinaryDialogueSequenceVersion) ? { ordinaryDialogueSequenceVersion: plan.ordinaryDialogueSequenceVersion } : {}),
         ...(ordinary ? { ordinarySources: ordinary.sources,
           ...(hasSemanticOrdinaryRuntime(state) ? { ordinarySourceSelection: ordinary.selection } : {}) } : {}),
         ...([4, 5, 6, 7].includes(plan.version) ? { contractVersion: hasIntentAdmissionRuntime(plan) ? 9 : plan.intentContractVersion === 2 ? 8 : [1, 2].includes(plan.intentContractVersion) ? 5 : 4 } : {}),
@@ -3256,11 +3416,12 @@ export class PrologueEngine {
         ...(plan.localConditionalWaitVersion===1 ? {localConditionalWaitVersion:1} : {}),
          ...([1,2].includes(plan.localTravelAttemptVersion) ? {localTravelAttemptVersion:plan.localTravelAttemptVersion} : {}),
        ...ordinaryLocalVisualActionPins(plan,row.text,intentData.playerIntentPlan?.steps),
-       ...([1,2,3,4].includes(plan.ordinaryLocalAmbientSpeechVersion) ? { ordinaryLocalAmbientSpeechVersion: plan.ordinaryLocalAmbientSpeechVersion } : {}),
+       ...([1,2,3,4,5,6,7,8,9].includes(plan.ordinaryLocalAmbientSpeechVersion) ? { ordinaryLocalAmbientSpeechVersion: plan.ordinaryLocalAmbientSpeechVersion } : {}),
        ...(plan.ordinaryLocalSearchConversationVersion === 1 ? { ordinaryLocalSearchConversationVersion: 1 } : {}),
        ...([1,2,3].includes(plan.ordinaryLocalApproachVersion) ? { ordinaryLocalApproachVersion: plan.ordinaryLocalApproachVersion } : {}),
       ...([2, 3].includes(plan.ordinaryAddressVersion) ? { ordinaryAddressVersion: plan.ordinaryAddressVersion } : {}),
-      ...(plan.roomGroupSpeechVersion === 1 && intentData.playerIntentPlan?.steps.some(step => step.intent.speechScope === 'room') ? { roomGroupSpeechVersion: 1 } : {}), ...intentData,
+      ...(plan.roomGroupSpeechVersion === 1 && intentData.playerIntentPlan?.steps.some(step => step.intent.speechScope === 'room') ? { roomGroupSpeechVersion: 1 } : {}),
+       ...([1,2].includes(plan.roomSpeechCompositionVersion) ? { roomSpeechCompositionVersion: plan.roomSpeechCompositionVersion } : {}), ...intentData,
        ...(plan.authoredMagicVersion === 1 ? { authoredMagicVersion: 1 } : {}),
         ...(plan.authoredMagicDestinationVersion === 1 ? { authoredMagicDestinationVersion: 1 } : {}),
       ...(plan.rootCaseOptionsVersion === 1 ? { rootCaseOptionsVersion: 1 } : {}),
@@ -3769,7 +3930,7 @@ export class PrologueEngine {
     if (!result('scene') && !hostReview) {
       // Seal the normal composer/scheduling end first. The optional private
       // sibling cannot reopen NPC selection or change any other task packet.
-      const ownerEvents = plan.novelRoundFirstDraftVersion === 3
+      const ownerEvents = [3, 4, 5].includes(plan.novelRoundFirstDraftVersion)
         ? new Set(enacted.events.filter(({ entry }) => entry.speakerId === row.actor_id).map(({ id }) => id)) : null;
       const composer = narrative('scene', 'scene_composer', ownerEvents
         ? { ...sceneData, narrationOwnerEventIds: enacted.publicEvents.filter(({ id }) => ownerEvents.has(id)).map(({ id }) => id) }
@@ -3797,8 +3958,8 @@ export class PrologueEngine {
     const choice = privateChoiceTask();
     if (choice) return prepared([choice]);
     const repairDocument = hostReview ? null : mergeHostSceneEvents(result('scene'), customEventIds);
-    // V3 style revisions use the already bounded optional composer attempt.
-    const requireStyleRepair = plan.styleVersion === 1 && plan.novelRoundFirstDraftVersion !== 3;
+    // Ordinary novel style revisions use the already bounded optional composer attempt.
+    const requireStyleRepair = plan.styleVersion === 1 && ![3, 4, 5].includes(plan.novelRoundFirstDraftVersion);
     if (!hostReview && sceneNeedsRepair(repairDocument, enacted.publicEvents, { style: requireStyleRepair, outputContractVersion: plan.outputContractVersion, antiClicheVersion: plan.antiClicheVersion, narrationPacingVersion: plan.narrationPacingVersion }) && !result('scene-repair')) {
       const styleFeedback = requireStyleRepair ? sceneStyleFeedback(repairDocument, { antiClicheVersion: plan.antiClicheVersion }) : null;
       return prepared([
@@ -4006,7 +4167,8 @@ export class PrologueEngine {
     const effective = plan.effectiveRunPolicy;
     const blockedByPolicy = effective?.source.adoptedCommitRef && effectiveBoundaryDecision(effective.playPolicy, firstType, { semantic: true });
     const blocked = blockedByPolicy ? '当前玩法边界不允许这项案件行动，没有执行。' : '当前具体物件的拿取、持有或在场条件不成立，动作没有执行。';
-    const receipt = { ...this.#agentReceipt({ requestId: row.request_id }, base, false, kind === 'blocked' ? blocked : tasks[0].result.summary), actionOutcome };
+    const message = intentResolutionReceiptMessage(plan, actionOutcome, tasks[0].result, blocked);
+    const receipt = { ...this.#agentReceipt({ requestId: row.request_id }, base, false, message), actionOutcome };
     this.#rememberAgentReceipt({ requestId: row.request_id, text: row.text }, base, receipt);
     // Intentionally no turn, #write, Domain commit, staged delivery, elapsed
     // time, growth consumption or player speech. This settles only the job.
@@ -4037,7 +4199,7 @@ export class PrologueEngine {
       return projectActionOutcome({ version: 1, phase: 'failed', steps, failure: { code } });
     }, { readOnly: true });
   }
-  #completeSceneBeatTurn(row, base, plan, token, { hostScenePresentation = false, recoveryCommitRef, recoveryNarrationVersion } = {}) {
+  #completeSceneBeatTurn(row, base, plan, token, { hostScenePresentation = false, expiredHostScene = false, rejectedHostScene = false, recoveryCommitRef, recoveryNarrationVersion } = {}) {
     const pacing = recoveryNarrationVersion ?? plan.narrationPacingVersion;
     const tasks = this.#agentJobs.tasks(row); const output = id => tasks.find(task => task.id === id)?.result;
     // These reads belong to this one synchronous completion, before publication.
@@ -4060,7 +4222,8 @@ export class PrologueEngine {
         return this.#completeInitialPolicyResolution(row, base, plan, token);
     }
     const sceneTask = tasks.find(task => task.id === 'scene');
-    const hostPresentation = hostScenePresentation === true;
+    const eventOnly = expiredHostScene || rejectedHostScene;
+    const hostPresentation = hostScenePresentation === true || eventOnly;
     if (hostPresentation && (!sceneTask || sceneTask.result || sceneTask.terminal)) fail('INVALID_AGENT_JOB', '宿主呈现只能接续尚未完成的原始场景任务。');
     const incomplete = tasks.filter(task => !task.result && !task.terminal && !(hostPresentation && task.id === 'scene'));
     if (incomplete.length || !output('performance') || (!output('scene') && !hostPresentation)) fail('INVALID_AGENT_OUTPUT', '场景阶段尚未完整完成。');
@@ -4089,7 +4252,14 @@ export class PrologueEngine {
       }
     }
     replay ??= this.#sceneBeatReplay(row, base, plan, intent, output('performance'), ballots, tasks, token);
-    const hostDocument = hostPresentation ? hostSceneDocument(tasks.find(task => task.id === 'scene').context.data.events) : null;
+    let hostDocument = null;
+    if (eventOnly) {
+      // The pending compiler slot still has a real, immutable source packet.
+      // Check that source and the generated event-only DTO with the same guards
+      // as a model document, but do not record a model result for the slot.
+      this.#assertMaterialTask(row, base, plan, sceneTask, token, completionRead);
+      hostDocument = this.#validateNarrativeTask(sceneTask, hostSceneEventsDocument(sceneTask.context.data.events));
+    } else if (hostPresentation) hostDocument = hostSceneDocument(sceneTask.context.data.events);
     const sceneResult = output('scene');
     const selectedDocument = output('scene-repair') || sceneResult || hostDocument;
     const action = { ...replay.action, ...(pacing === 3 ? { narrationPacingVersion: 3 } : {}), document: selectedDocument };
@@ -4098,7 +4268,7 @@ export class PrologueEngine {
     const publishedParagraphs = pacing === 2
       ? projectQualifiedSceneDocument(mergeHostSceneEvents(selectedDocument, composerData.customEventIds), composerData.events)
       : null;
-    const roundFeedback = pacing === 3 && !sparseRoundProse
+    const roundFeedback = pacing === 3 && (!sparseRoundProse || eventOnly)
       ? sceneRoundFeedback(mergeHostSceneEvents(selectedDocument, composerData.customEventIds), composerData.events) : null;
     if (publishedParagraphs) {
       action.document = publishedParagraphs.document;
@@ -4106,12 +4276,18 @@ export class PrologueEngine {
     }
     const canonical = finalizeCausalScene(replay.prefix, action, recoveryNarrationVersion === 3 && plan.narrationPacingVersion === 2
       ? { recoveredNarrationFrom: 2 } : undefined);
-    if (withRunBoundary(base, plan.runPolicyConsumersVersion === 1 ? plan.effectiveRunPolicy : undefined, () => initialBoundaryHasUnreviewedCaseChange(base, canonical.draft, canonical.events, canonical.publicEvents)))
+    if (eventOnly && (!isDeepStrictEqual(composerData.events, canonical.publicEvents)
+      || composerData.sceneEventTimeVersion === 1 && !isDeepStrictEqual(composerData.eventTimeline,
+        sceneEventTimeline(base, canonical.draft, canonical.events, canonical.publicEvents)))) fail('INVALID_AGENT_JOB');
+    if (withRunBoundary(base, plan.runPolicyConsumersVersion === 1 ? plan.effectiveRunPolicy : undefined, () => initialBoundaryHasUnreviewedCaseChange(base, canonical.draft, canonical.events, canonical.publicEvents))) {
+      // The live rejection proof may survive only with an accepted turn.
+      if (rejectedHostScene) fail('INVALID_AGENT_JOB');
       return this.#completeInitialPolicyResolution(row, base, plan, token);
+    }
     if (canonical.actionOutcome) action.actionOutcome = structuredClone(canonical.actionOutcome);
     const canonicalCustomIds = canonical.events.filter(({ entry }) => entry.customAbilityEvent).map(({ id }) => id);
     if (!hostPresentation && recoveryNarrationVersion !== 3 && sceneNeedsRepair(mergeHostSceneEvents(sceneResult, canonicalCustomIds), canonical.publicEvents,
-      { style: plan.styleVersion === 1 && plan.novelRoundFirstDraftVersion !== 3, outputContractVersion: plan.outputContractVersion, antiClicheVersion: plan.antiClicheVersion, narrationPacingVersion: pacing }) && !output('scene-repair'))
+      { style: plan.styleVersion === 1 && ![3, 4, 5].includes(plan.novelRoundFirstDraftVersion), outputContractVersion: plan.outputContractVersion, antiClicheVersion: plan.antiClicheVersion, narrationPacingVersion: pacing }) && !output('scene-repair'))
       fail('INVALID_AGENT_OUTPUT', '场景正文修订尚未完成。');
     const decisionStates = [...replay.cognition].filter(([_owner, value]) => value.journal.length)
       .map(([ownerId, value]) => ({ ownerId, state: value.state, journal: value.journal }));
@@ -4182,10 +4358,10 @@ export class PrologueEngine {
       receipt.narrationOutcome = { kind: 'paragraph_minimum_not_met', minimumHan: NOVEL_MIN_PARAGRAPH_HAN, omittedParagraphs: omitted };
       receipt.message += ` 本轮有 ${omitted} 段旁白未达每段 ${NOVEL_MIN_PARAGRAPH_HAN} 汉字，未展示；已发生的事件仍保留。`;
     } else if (publishedParagraphs) receipt.narrationOutcome = { kind: 'paragraph_minimum_met', minimumHan: NOVEL_MIN_PARAGRAPH_HAN };
-    else if (pacing === 3 && !sparseRoundProse) {
+    else if (pacing === 3 && (!sparseRoundProse || eventOnly)) {
       receipt.narrationOutcome = roundFeedback ? { kind: 'round_minimum_not_met', ...roundFeedback }
         : { kind: 'round_minimum_met', minimumHan: NOVEL_MIN_ROUND_HAN };
-      if (roundFeedback) receipt.message += ` 本轮合规旁白为 ${roundFeedback.actualHan} 汉字，未达合计 ${NOVEL_MIN_ROUND_HAN} 汉字；保留已验证的正文和已发生事件。`;
+      if (roundFeedback && !eventOnly) receipt.message += ` 本轮合规旁白为 ${roundFeedback.actualHan} 汉字，未达合计 ${NOVEL_MIN_ROUND_HAN} 汉字；保留已验证的正文和已发生事件。`;
     }
     this.#rememberAgentReceipt({ requestId: row.request_id, text: row.text }, published, receipt);
     if (published.generation !== next.generation) {
@@ -4199,14 +4375,16 @@ export class PrologueEngine {
       npcDecisions: tasks.filter(task => task.id.startsWith('npc:')).length, beats: replay.beats.length,
       scene: sceneSummary(next.entries.slice(base.entries.length), action.document.stopReason, action), compositionRepairs: output('scene-repair') ? 1 : 0,
       ...(hostPresentation ? { presentationOrigin: 'host', hostPresentationVersion: 1 } : {}) } };
-    if (recoveryCommitRef === undefined) this.#agentJobs.commit(row, token, settlement);
+    if (expiredHostScene) this.#agentJobs.commitExpiredOrdinaryScene(row, token, settlement);
+    else if (rejectedHostScene) this.#agentJobs.commitRejectedOrdinaryScene(row, token, settlement);
+    else if (recoveryCommitRef === undefined) this.#agentJobs.commit(row, token, settlement);
     else this.#agentJobs.commitSceneRecovery(row, token, recoveryCommitRef, settlement);
     if (plan.regeneration || published.generation !== next.generation) this.#agentJobs.cancelObsolete(this.#domain.scope(published));
     // An already enabled magic projection does not consult active jobs. Without
     // it, a just-committed job can change upgrade availability; read that view
     // after settlement as before. stage() still omits independent save cards.
     this.#delivery.stage(receipt.view.magic?.enabled === true ? receipt.view
-      : this.#view(published, { compactOrdinaryHistory: true }));
+      : this.#view(published, { compactOrdinaryHistory: true, liveControls: false }));
     return receipt;
   }
   continueAgentTurn(jobId, token, options) {
@@ -4271,7 +4449,7 @@ export class PrologueEngine {
     if (index === 0) currentScene.readable = structuredClone(plan.scene.readable);
     const perception = playerPerceivedScene(source, currentScene);
     if ([2, 3].includes(plan.ordinaryAddressVersion)) {
-      Object.assign(perception.scene, this.#playerReplyContext(source, createdPlayerId(source), perception, plan));
+      Object.assign(perception.scene, this.#playerReplyContext(source, createdPlayerId(source), perception, plan, row.text));
     }
     const data = task.context.data;
     const expectedIntent = { ...projectPerceivedIntent(intent, perception.targetIds) };
@@ -4280,12 +4458,26 @@ export class PrologueEngine {
     const sequence = index === 0 ? dialogueSequencePerformance(raw, perception.scene, expectedIntent, plan.ordinaryDialogueSequenceVersion) : null;
     if (data.rawInput !== (sequence?.rawInput ?? raw) || !isDeepStrictEqual(data.intent, expectedIntent)
       || !isDeepStrictEqual(data.dialogueSequence, sequence?.dialogueSequence)
+       || plan.ordinaryDialogueSequenceVersion===LOCAL_HEARD_ECHO_SEQUENCE_VERSION && !isDeepStrictEqual(data.scene.heardEcho,perception.scene.heardEcho)
       || data.ordinaryDialogueSequenceVersion !== sequence?.ordinaryDialogueSequenceVersion) fail('INVALID_AGENT_JOB');
     const scene = plan.materialProseVersion === 2 || plan.physicalFactsVersion === 2
       ? this.#materialScene(row, source, plan, data.intent) : perception.scene;
     if (!isDeepStrictEqual(data.scene, scene)) fail('INVALID_AGENT_JOB', '玩家演绎不是该授权步骤的真实前缀。');
     const expected = this.#materialTaskData(row, source, plan, 'player_performance', data);
     if (!isDeepStrictEqual(data.materialProseBoundaries, expected.materialProseBoundaries)) fail('INVALID_AGENT_JOB');
+  }
+  #guardAftermathIntentProof(state,player,text,policy,version) {
+    if (hasCaseOne(state) || activeProcedure(state) || actorForState(state,player)?.communication!=='speech'
+      || requiresInitialBoundaryReview(adjudicationPolicy(policy)) || !currentSameRoomGuardAftermath(state,player,{allowCompletedProtection:version===9})
+      || !isDeepStrictEqual(acquisitionAudience(state,player,{delivery:'speech'}),[player])) return null;
+    const scene=causalPlayerScene(state);
+    return ordinaryLocalAmbientSpeechSource(text,playerPerceivedScene(state,scene).scene,version);
+  }
+  #ownLocalCallIntentProof(state,player,text,policy) {
+    if (state.completed || hasCaseOne(state) || activeProcedure(state) || state.caseRuntime?.occupiedBody
+      || !runtimeActive(state,player) || actorForState(state,player)?.communication!=='speech'
+      || requiresInitialBoundaryReview(adjudicationPolicy(policy))) return null;
+    return ordinaryLocalAmbientSpeechSource(text,this.#observedOrientationScene(state,player).scene,5);
   }
   #openOrientationIntentProof(state,player,text,policy) {
     if (state.completed || hasCaseOne(state) || activeProcedure(state) || state.guardReaction?.pending || state.guardReaction?.detention
@@ -4304,7 +4496,75 @@ export class PrologueEngine {
     return peer && runtimeActive(state,peer) && runtimeRoom(state,peer)===runtimeRoom(state,player)
       && acquisitionAudience(state,player,{delivery:'speech',targetId:peer}).includes(peer) ? proof : null;
   }
-  #playerReplyContext(state, player, { scene, targetIds }, plan) {
+  #standaloneWaitIntentProof(state, player, raw, plan) {
+    if (state.completed || state.caseRuntime?.occupiedBody || !runtimeActive(state,player)
+      || requiresInitialBoundaryReview(adjudicationPolicy(plan))) return null;
+    const scene=causalPlayerScene(state);
+    // The wake-up screen/assembly and its original wait shortcut own their lane.
+    if (scene.screenAvailable && !state.agentDoorOpen) return null;
+    return ordinaryLocalAmbientSpeechSource(raw,playerPerceivedScene(state,scene).scene,7);
+  }
+  #waitRoomQuestionIntentProof(state, player, raw, plan) {
+    if (state.completed || state.caseRuntime?.occupiedBody || !runtimeActive(state,player)
+      || actorForState(state,player)?.communication!=='speech' || requiresInitialBoundaryReview(adjudicationPolicy(plan))
+      || roomGroupSpeechAudience(state).length<3) return null;
+    return ordinaryLocalAmbientSpeechSource(raw,this.#observedOrientationScene(state,player).scene,6);
+  }
+  #explicitGazeSpeechProof(state, player, raw, version) {
+    if (state.completed || state.caseRuntime?.occupiedBody || state.guardReaction?.pending || !runtimeActive(state,player)
+      || actorForState(state,player)?.communication!=='speech') return null;
+    const scene=causalPlayerScene(state), current=playerPerceivedScene(state,scene);
+    const proof=ordinaryDialogueSequence(raw,current.scene,undefined,version);
+    if (!proof) return null;
+    const peer=current.targetIds[proof.targetId] ?? proof.targetId;
+    return runtimeActive(state,peer) && runtimeRoom(state,peer)===scene.roomId
+      && acquisitionAudience(state,player,{delivery:'speech',targetId:peer}).includes(peer) ? proof : null;
+  }
+  #freshPeerSequenceVersion(state, player, raw) {
+    if (state.completed || !runtimeActive(state, player) || actorForState(state, player)?.communication !== 'speech') return undefined;
+    const current = playerPerceivedScene(state, causalPlayerScene(state));
+    if (localComposedDialogueDomain(raw, LOCAL_HEARD_ECHO_SEQUENCE_VERSION) && !state.caseRuntime?.occupiedBody && !state.guardReaction?.pending) {
+      const echo=this.#playerReplyContext(state,player,current,{ordinaryDialogueSequenceVersion:LOCAL_HEARD_ECHO_SEQUENCE_VERSION},raw);
+      if (echo.heardEcho && ordinaryDialogueSequence(raw,{...current.scene,...echo},echo.heardEcho.speakerId,LOCAL_HEARD_ECHO_SEQUENCE_VERSION))
+        return LOCAL_HEARD_ECHO_SEQUENCE_VERSION;
+    }
+    const single = localGroupContinuationReplyContext(state, player, current.scene, current.targetIds);
+    const explicit = () => [LOCAL_EXPLICIT_GAZE_SPEECH_VERSION,LOCAL_STOPPED_GAZE_SPEECH_VERSION].find(version=>
+      localComposedDialogueDomain(raw,version) && this.#explicitGazeSpeechProof(state,player,raw,version));
+    if (!single.replyPeer) {
+      const latest = latestNamedPeerReplyContext(state, player, current.scene, current.targetIds);
+      if (!latest.replyPeer) return explicit();
+      // The visible name in an independent gesture must resolve to the same
+      // peer as the latest delivered event; another pending ask is not used.
+      return ordinaryDialogueSequence(raw, Object.assign(current.scene, latest), latest.replyPeer, LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION)
+        ? LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION : explicit();
+    }
+    Object.assign(current.scene, single);
+    if (ordinaryDialogueSequence(raw, current.scene, single.replyPeer, LOCAL_PEER_FIXTURE_SEQUENCE_VERSION))
+      return LOCAL_PEER_FIXTURE_SEQUENCE_VERSION;
+    const previous = localPeerOrientationSequenceDomain(raw) ? LOCAL_PEER_ORIENTATION_SEQUENCE_VERSION : LOCAL_PEER_SEQUENCE_VERSION;
+    const old = ordinaryDialogueSequence(raw, current.scene, undefined, previous);
+    const next = ordinaryDialogueSequence(raw, current.scene, undefined, LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION);
+    const currentThreshold = next && [next.prelude, ...next.parts].some(part => part?.focus?.some(site => site.kind === 'threshold'));
+    if (next && (!old || currentThreshold)) return LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION;
+    if (!old) { const version=explicit(); if (version) return version; }
+    // Preserve existing deterministic clarification if neither family proved a
+    // valid parse. The new source family alone covers adjacent/no-gap quotes.
+    return old || localPeerSequenceDomain(raw) ? previous : LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION;
+  }
+  #deliveredSequencePeer(state, player, version) {
+    if (state.completed || state.caseRuntime?.occupiedBody || !runtimeActive(state, player)
+      || actorForState(state, player)?.communication !== 'speech') return undefined;
+    const current = playerPerceivedScene(state, causalPlayerScene(state));
+    const bind = version === LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION ? latestNamedPeerReplyContext : localGroupContinuationReplyContext;
+    return bind(state, player, current.scene, current.targetIds).replyPeer;
+  }
+  #playerReplyContext(state, player, { scene, targetIds }, plan, raw) {
+    if (plan.ordinaryDialogueSequenceVersion===LOCAL_HEARD_ECHO_SEQUENCE_VERSION)
+      return localHeardEchoContext(state,player,raw,{scene,targetIds},roomGroupSpeechAudience(state));
+    if (hasRoomRootCohortDialogueSequence(plan.ordinaryDialogueSequenceVersion) || isNamedGazeDialogueSequence(plan.ordinaryDialogueSequenceVersion)) return {};
+    if (plan.ordinaryDialogueSequenceVersion === LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION) return latestNamedPeerReplyContext(state, player, scene, targetIds);
+    if (plan.ordinaryDialogueSequenceVersion === LOCAL_GROUP_CONTINUATION_VERSION || isLocalPeerDialogueSequence(plan.ordinaryDialogueSequenceVersion)) return localGroupContinuationReplyContext(state, player, scene, targetIds);
     if (plan.ordinaryDialogueSequenceVersion===8) return ordinaryLocalStairReplyContext(state,player,scene,targetIds);
     return [6,7].includes(plan.ordinaryDialogueSequenceVersion) || plan.localTravelAttemptVersion===2 ? ordinaryLocalPointReplyContext(state, player, scene, targetIds)
       : ordinaryReplyContext(state, player, scene, targetIds, plan.ordinaryAddressVersion);
@@ -4320,13 +4580,21 @@ export class PrologueEngine {
     Object.assign(current.scene, ordinaryReplyContext(state, player, current.scene, current.targetIds, 3));
     return current;
   }
-  #boundLocalSpeechSequence(state, player, raw) {
+  #roomSpeechCompositionProof(state, player, raw, version=1) {
+    if (state.completed || hasCaseOne(state) || state.caseRuntime?.occupiedBody
+      || !runtimeActive(state, player) || actorForState(state, player)?.communication !== 'speech') return null;
+    const scene = causalPlayerScene(state);
+    if (version===2 ? !isDeepStrictEqual(acquisitionAudience(state,player,{delivery:'speech'}),[player])
+      : roomGroupSpeechAudience(state,scene).length<3) return null;
+    return roomSpeechCompositionSource(raw,playerPerceivedScene(state,scene).scene,version);
+  }
+  #boundLocalSpeechSequence(state, player, raw, version = 4) {
     const scene = causalPlayerScene(state), current = playerPerceivedScene(state, scene);
-    Object.assign(current.scene, ordinaryReplyContext(state, player, current.scene, current.targetIds, 3));
+    Object.assign(current.scene, this.#playerReplyContext(state, player, current, { ordinaryAddressVersion: 3, ordinaryDialogueSequenceVersion: version }));
     if (!runtimeActive(state, player) || actorForState(state, player)?.communication !== 'speech') return null;
-    const proof = ordinaryDialogueSequence(raw, current.scene, undefined, 4), hearers = roomGroupSpeechAudience(state, scene);
-    return proof && hearers.length >= 3 && proof.parts.every(({ targetId, memberId }) => {
-      const id = targetId ?? memberId;
+    const proof = ordinaryDialogueSequence(raw, current.scene, undefined, version), hearers = roomGroupSpeechAudience(state, scene);
+    return proof && hearers.length >= 3 && proof.parts.every(({ targetId, memberId, focus }) => {
+       const id = targetId ?? memberId ?? (version===LOCAL_CARRIED_GAZE_SEQUENCE_VERSION ? focus?.[0].carrierId : undefined);
       return !id || hearers.includes(current.targetIds[id] ?? id);
     }) ? proof : null;
   }
@@ -4355,11 +4623,17 @@ export class PrologueEngine {
   }
   #assertScopedMaterialTask(row, state, plan, task, token, completionRead) {
     this.#assertInitialPolicyTask(row, state, plan, task, completionRead);
+    if (task.id === 'intent' && task.role === 'world_adjudicator' && plan.lastCompletedPublicEvent
+      && !isDeepStrictEqual(task.context.data.lastCompletedPublicEvent, this.#domain.lastCompletedPublicEvent(state, row.actor_id))) fail('INVALID_AGENT_JOB');
     if (task.id === 'intent' && task.role === 'world_adjudicator' && [2, 3].includes(plan.ordinaryAddressVersion)) {
       const source = this.#intentSourceSnapshot(state, plan);
       const perception = playerPerceivedScene(source, plan.scene);
-      const detail = this.#playerReplyContext(source, row.actor_id, perception, plan);
-      if (task.context.data.scene.replyPeer !== detail.replyPeer || task.context.data.scene.replyAddress !== detail.replyAddress) fail('INVALID_AGENT_JOB');
+      const detail = this.#playerReplyContext(source, row.actor_id, perception, plan, row.text);
+      if ([1,2].includes(plan.roomSpeechCompositionVersion)) {
+         const version=plan.roomSpeechCompositionVersion, proof=this.#roomSpeechCompositionProof(source,row.actor_id,row.text,version);
+         if (!proof || !isDeepStrictEqual(proof, roomSpeechCompositionSource(row.text,task.context.data.scene,version))) fail('INVALID_AGENT_JOB');
+       }
+       if (task.context.data.scene.replyPeer !== detail.replyPeer || task.context.data.scene.replyAddress !== detail.replyAddress) fail('INVALID_AGENT_JOB');
       if (plan.ordinaryLocalSearchConversationVersion===1 && (!localSearchConversationDomain(row.text) || !isDeepStrictEqual(
         ordinaryLocalSearchSource(row.text,this.#observedOrientationScene(source,row.actor_id).scene),
         ordinaryLocalSearchSource(row.text,task.context.data.scene)))) fail('INVALID_AGENT_JOB');
@@ -4369,9 +4643,13 @@ export class PrologueEngine {
          && roomGroupSpeechAudience(source).length<3 || !isDeepStrictEqual(
          ordinaryLocalAmbientSpeechSource(row.text,this.#observedOrientationScene(source,row.actor_id).scene,ambientVersion),
          ordinaryLocalAmbientSpeechSource(row.text,task.context.data.scene,ambientVersion)))) fail('INVALID_AGENT_JOB');
-       if (ambientVersion===4) {
-          const proof=this.#openOrientationIntentProof(source,row.actor_id,row.text,plan);
-          if (!proof || !isDeepStrictEqual(proof,ordinaryLocalAmbientSpeechSource(row.text,task.context.data.scene,4))) fail('INVALID_AGENT_JOB');
+       if ([4,5,6,7,8,9].includes(ambientVersion)) {
+          const proof=ambientVersion===4 ? this.#openOrientationIntentProof(source,row.actor_id,row.text,plan)
+             : ambientVersion===5 ? this.#ownLocalCallIntentProof(source,row.actor_id,row.text,plan)
+             : [8,9].includes(ambientVersion) ? this.#guardAftermathIntentProof(source,row.actor_id,row.text,plan,ambientVersion)
+              : ambientVersion===6 ? this.#waitRoomQuestionIntentProof(source,row.actor_id,row.text,plan)
+             : this.#standaloneWaitIntentProof(source,row.actor_id,row.text,plan);
+          if (!proof || !isDeepStrictEqual(proof,ordinaryLocalAmbientSpeechSource(row.text,task.context.data.scene,ambientVersion))) fail('INVALID_AGENT_JOB');
         }
         const approachVersion=plan.ordinaryLocalApproachVersion;
        if ([1,2,3].includes(approachVersion) && (!localApproachDomain(row.text,approachVersion) || !isDeepStrictEqual(
@@ -4392,7 +4670,25 @@ export class PrologueEngine {
           || !isDeepStrictEqual(ordinaryDialogueSequence(row.text, scene, undefined, 5),
             ordinaryDialogueSequence(row.text, task.context.data.scene, undefined, 5))) fail('INVALID_AGENT_JOB');
       }
-      if ([2, 3, 4].includes(sequenceVersion)) {
+       if (sequenceVersion===LOCAL_HEARD_ECHO_SEQUENCE_VERSION) {
+          if (!detail.heardEcho || !isDeepStrictEqual(task.context.data.scene.heardEcho,detail.heardEcho)
+            || !ordinaryDialogueSequence(row.text,task.context.data.scene,detail.heardEcho.speakerId,sequenceVersion)) fail('INVALID_AGENT_JOB');
+       } else if (isNamedGazeDialogueSequence(sequenceVersion)) {
+          const proof=this.#explicitGazeSpeechProof(source,row.actor_id,row.text,sequenceVersion);
+          if (!proof || !isDeepStrictEqual(proof,
+            ordinaryDialogueSequence(row.text,task.context.data.scene,proof.targetId,sequenceVersion))) fail('INVALID_AGENT_JOB');
+       } else if (isLocalPeerDialogueSequence(sequenceVersion)) {
+         const peer = this.#deliveredSequencePeer(source, row.actor_id, sequenceVersion);
+         const expected = ordinaryDialogueSequence(row.text, { ...perception.scene, replyPeer: peer }, peer, sequenceVersion);
+         if (!peer || task.context.data.scene.replyPeer !== peer || !isDeepStrictEqual(expected,
+           ordinaryDialogueSequence(row.text, task.context.data.scene, peer, sequenceVersion))) fail('INVALID_AGENT_JOB');
+       }
+       if (isLocalCohortDialogueSequence(sequenceVersion)) {
+         const proof = this.#boundLocalSpeechSequence(source, row.actor_id, row.text, sequenceVersion);
+         if (Boolean(proof) !== (plan.roomGroupSpeechVersion === 1)
+           || proof && !isDeepStrictEqual(proof, ordinaryDialogueSequence(row.text, task.context.data.scene, undefined, sequenceVersion))) fail('INVALID_AGENT_JOB');
+       }
+       if ([2, 3, 4].includes(sequenceVersion)) {
         const proof = sequenceVersion === 4 ? this.#boundLocalSpeechSequence(source, row.actor_id, row.text)
           : sequenceVersion === 3 ? this.#roomShiftDialogueSequence(source, row.actor_id, row.text)
           : this.#localDialogueSequence(source, row.actor_id, row.text);
@@ -4494,6 +4790,8 @@ export class PrologueEngine {
       const expectedContext = task?.role === 'world_adjudicator' ? buildServiceTaskContext(task.context) : task?.context;
       if (!task || !isDeepStrictEqual(expectedContext, deliveredContext)) fail('INVALID_AGENT_JOB', '交付任务与封存任务不同。');
       this.#assertMaterialTask(row, state, plan, task, token);
+      const output = controlResult(plan.playerControl, slot);
+      if (output) return { playerInputVersion: 2, output };
     }, { readOnly: true, reuseVerifiedCommitBytes: true });
   }
   #validateNarrativeTask(task, output, sceneRecoveryNarrationVersion) {
@@ -4667,6 +4965,8 @@ export class PrologueEngine {
   }
   #validatedAgentNarrativeTask(row, state, plan, slot, output, token, expectedRole) {
     const task = this.#assertedAgentNarrativeTask(row, state, plan, slot, token, expectedRole);
+    const expected = controlResult(plan.playerControl, slot);
+    if (expected && !isDeepStrictEqual(expected, output)) fail('INVALID_AGENT_OUTPUT');
     return { task, validated: this.#validateNarrativeTask(task, output) };
   }
   prevalidateAgentSceneCandidate(jobId, output, token) {
@@ -4802,6 +5102,27 @@ export class PrologueEngine {
       this.#agentJobs.fail(row, token, code, { ...traceFailure(diagnostic), ...this.#agentJobs.taskSummary(row) });
     });
   }
+  completeExpiredOrdinaryScene(jobId, token) {
+    return this.#completeEventOnlyOrdinaryScene(jobId, token, false);
+  }
+  completeRejectedOrdinaryScene(jobId, token) {
+    return this.#completeEventOnlyOrdinaryScene(jobId, token, true);
+  }
+  #completeEventOnlyOrdinaryScene(jobId, token, rejected) {
+    return this.#transaction(() => {
+      const { row, state, plan } = this.#agentJobAtHead(jobId, token);
+      const guard = guardView(state);
+      if (state.completed || hasCaseOne(state) || ![undefined, null, 'daily', 'aftermath'].includes(activeProcedure(state)?.stage)
+        || guard?.pending || guard?.detention) return undefined;
+      const classified = this.#agentJobs.tasks(row).find(task => task.id === 'intent')?.result;
+      const stepPlan = this.#resolvedIntentPlan(state, plan, classified);
+      if (stepPlan?.route !== 'steps' || stepPlan.steps.some(step => step.intent.type === 'case')
+        || !this.#perceivedIntent(state, plan, classified)) return undefined;
+      if (!(rejected ? this.#agentJobs.beginRejectedOrdinaryScene(row, token)
+        : this.#agentJobs.beginExpiredOrdinaryScene(row, token))) return undefined;
+      return this.#completeSceneBeatTurn(row, state, plan, token, rejected ? { rejectedHostScene: true } : { expiredHostScene: true });
+    }, { reuseVerifiedCommitBytes: true, reuseRelationshipProjection: true, reuseExactPlanReads: true });
+  }
   completeAgentTurn(jobId, token, options) {
     let hostScenePresentation = false;
     if (options !== undefined) {
@@ -4906,7 +5227,7 @@ export class PrologueEngine {
         || !isDeepStrictEqual(before.agentActions, state.agentActions)) fail('INVALID_DOMAIN_STATE', '恢复缺少实际交换发布。');
       this.#validateRestored(state);
       this.#db.prepare('UPDATE prologue_head SET state=? WHERE id=1').run(row.snapshot_json);
-      this.#delivery.stage(this.#view(state));
+      this.#delivery.stage(this.#view(state, { liveControls: false }));
       return this.#view(state);
     });
   }
@@ -5412,7 +5733,7 @@ export class PrologueEngine {
       this.#insertTurn(turnId, '确认处刑推进', state, next);
       const reaction = this.#write(next, 'act', { action: { intentKey: `case-execution:${verdictId}` }, stageDelivery: false });
       const published = this.#publishStoryReaction(next, reaction);
-      this.#delivery.stage(this.#view(published));
+      this.#delivery.stage(this.#view(published, { liveControls: false }));
       const receipt = this.#agentReceipt(receiptInput, published, true, published.completed ? '执行结束，当前角色视角已停止。可以读取执行前自动存档。' : '执行结束，幸存者回归日常。');
       this.#rememberAgentReceipt(receiptInput, published, receipt);
       return receipt;
@@ -5609,9 +5930,9 @@ export class PrologueEngine {
       if(this.#agentJobs.active(current.generation))fail('INVALID_ABILITY_PENDING');
       const source=this.#domain.scope(current);
       if(current.turnIds.length){this.#validateRestored(current);const id=randomUUID();this.#db.prepare('INSERT INTO prologue_saves(id,name,state) VALUES(?,?,?)').run(id,'新游戏前自动备份',JSON.stringify(current));this.#bindSlot(id,1,current);}
-      const setup=this.#domain.customSetup(input.abilitySelections,this.#customProfile);const state=initialAgentState(creation,{runtimeRevisionId:newRunRevision,rootCaseOptionsVersion:1,...(hasSoftRuntime(newRunRevision)?{storyLifeVersion:1}:{}),customAbilitySetup:setup});
+      const setup=this.#domain.customSetup(input.abilitySelections,this.#customProfile);const state=initialAgentState(creation,{runtimeRevisionId:newRunRevision,rootCaseOptionsVersion:1,...(newRunRevision===EVENT_DIRECTOR_RUNTIME_REVISION?{playerInputVersion:this.#playerInputVersion}:{}),...(hasSoftRuntime(newRunRevision)?{storyLifeVersion:1}:{}),customAbilitySetup:setup});
       state.generation=current.generation+1;state.revision=current.revision+1;this.#write(state,'new_game',{customRoot:true});
-      const result=this.#view(state);const root=this.#domain.publishCustomRootRequest(input,source,state,result);
+      const result=this.#view(state, { liveControls: false });const root=this.#domain.publishCustomRootRequest(input,source,state,result);
       let activated=this.#customGuarded?this.#activateGuardRules(state):state;
       // This is the same versioned public items/body world used by ordinary
       // roots, not permission to adopt a plan, cause an incident or open a trial.
@@ -5711,6 +6032,7 @@ export class PrologueEngine {
         this.#bindSlot(id, 1, current);
       }
       const state = exampleId === 'agent' ? initialAgentState(creation, { runtimeRevisionId: newRunRevision, rootCaseOptionsVersion: 1,
+        ...(newRunRevision === EVENT_DIRECTOR_RUNTIME_REVISION ? { playerInputVersion: this.#playerInputVersion } : {}),
         ...(hasSoftRuntime(newRunRevision) ? { storyLifeVersion: 1 } : {}),
         ...(supportsAuthoredMagicRoot(creation, newRunRevision) ? { authoredMagicVersion: 1 } : {}) }) : exampleId === 'prototype' ? initialPrototypeState() : exampleId === 'custom' ? initialCustomState() : initialState(); state.turnIds = [];
       // The original Milia root owns the existing independent swap lifecycle.

@@ -1,7 +1,47 @@
+import { heardEchoParts, echoMatchesSpeech, freshHeardStatement } from './player-heard-echo.mjs';
 import { createHash } from 'node:crypto';
 import { ordinaryAddressForms } from './character-address-policy.mjs';
 
-export const ORDINARY_DIALOGUE_SEQUENCE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
+export const LOCAL_GROUP_CONTINUATION_VERSION = 9;
+export const LOCAL_OPEN_SPEECH_SEQUENCE_VERSION = 10;
+export const LOCAL_SALUTATION_SEQUENCE_VERSION = 11;
+export const LOCAL_PEER_SEQUENCE_VERSION = 12;
+export const LOCAL_PEER_ORIENTATION_SEQUENCE_VERSION = 13;
+export const LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION = 14;
+export const LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION = 15;
+export const LOCAL_PEER_FIXTURE_SEQUENCE_VERSION = 16;
+export const LOCAL_EXPLICIT_GAZE_SPEECH_VERSION = 17;
+export const LOCAL_HEARD_ECHO_SEQUENCE_VERSION = 18;
+export const LOCAL_STOPPED_GAZE_SPEECH_VERSION = 19;
+export const LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION = 20;
+export const LOCAL_CARRIED_GAZE_SEQUENCE_VERSION = 21;
+export const LOCAL_INLINE_SAID_SEQUENCE_VERSION = 22;
+export const isNamedGazeDialogueSequence = version => [LOCAL_EXPLICIT_GAZE_SPEECH_VERSION,LOCAL_STOPPED_GAZE_SPEECH_VERSION].includes(version);
+export const isStructuralPeerDialogueSequence = version => [LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION, LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION, LOCAL_PEER_FIXTURE_SEQUENCE_VERSION, LOCAL_EXPLICIT_GAZE_SPEECH_VERSION, LOCAL_HEARD_ECHO_SEQUENCE_VERSION, LOCAL_STOPPED_GAZE_SPEECH_VERSION].includes(version);
+export const isLocalPeerDialogueSequence = version => version === LOCAL_PEER_SEQUENCE_VERSION || version === LOCAL_PEER_ORIENTATION_SEQUENCE_VERSION || isStructuralPeerDialogueSequence(version);
+export const requiresDeliveredPeerDialogueSequence = version => isLocalPeerDialogueSequence(version) && !isNamedGazeDialogueSequence(version) && version!==LOCAL_HEARD_ECHO_SEQUENCE_VERSION;
+export const isLocalComposedDialogueSequence = version => isLocalCohortDialogueSequence(version) || isLocalPeerDialogueSequence(version);
+export const isLocalCohortDialogueSequence = version => version === LOCAL_GROUP_CONTINUATION_VERSION || hasRoomRootCohortDialogueSequence(version);
+export const hasRoomRootCohortDialogueSequence = version => [LOCAL_OPEN_SPEECH_SEQUENCE_VERSION, LOCAL_SALUTATION_SEQUENCE_VERSION, LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION, LOCAL_CARRIED_GAZE_SEQUENCE_VERSION, LOCAL_INLINE_SAID_SEQUENCE_VERSION].includes(version);
+export const ORDINARY_DIALOGUE_SEQUENCE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, LOCAL_GROUP_CONTINUATION_VERSION, LOCAL_OPEN_SPEECH_SEQUENCE_VERSION, LOCAL_SALUTATION_SEQUENCE_VERSION, LOCAL_PEER_SEQUENCE_VERSION, LOCAL_PEER_ORIENTATION_SEQUENCE_VERSION, LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION, LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION, LOCAL_PEER_FIXTURE_SEQUENCE_VERSION, LOCAL_EXPLICIT_GAZE_SPEECH_VERSION, LOCAL_HEARD_ECHO_SEQUENCE_VERSION, LOCAL_STOPPED_GAZE_SPEECH_VERSION, LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION, LOCAL_CARRIED_GAZE_SEQUENCE_VERSION, LOCAL_INLINE_SAID_SEQUENCE_VERSION]);
+export const LOCAL_GROUP_CONTINUATION_ANCHOR = 'local-group-continuation';
+export const LOCAL_OPEN_SPEECH_SEQUENCE_ANCHOR = 'local-open-speech-sequence';
+export const LOCAL_SALUTATION_SEQUENCE_ANCHOR = 'local-salutation-sequence';
+export const LOCAL_PEER_SEQUENCE_ANCHOR = 'local-peer-sequence';
+const LOCAL_PEER_ORIENTATION_SEQUENCE_ANCHOR = 'local-peer-orientation-sequence';
+export const localComposedDialogueAnchor = version => version===LOCAL_INLINE_SAID_SEQUENCE_VERSION ? 'local-inline-said'
+  : version===LOCAL_CARRIED_GAZE_SEQUENCE_VERSION ? 'local-carried-gaze-speech'
+  : version===LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION ? 'local-room-then-peer'
+  : version===LOCAL_STOPPED_GAZE_SPEECH_VERSION ? 'local-stopped-gaze-speech'
+  : version === LOCAL_HEARD_ECHO_SEQUENCE_VERSION ? 'local-heard-echo-speech'
+  : version === LOCAL_EXPLICIT_GAZE_SPEECH_VERSION ? 'local-explicit-gaze-speech'
+  : version === LOCAL_PEER_FIXTURE_SEQUENCE_VERSION ? 'local-peer-fixture-sequence'
+  : version === LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION ? 'local-named-active-ask-sequence'
+  : version === LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION ? 'local-structural-peer-sequence'
+  : version === LOCAL_PEER_ORIENTATION_SEQUENCE_VERSION ? LOCAL_PEER_ORIENTATION_SEQUENCE_ANCHOR
+  : version === LOCAL_PEER_SEQUENCE_VERSION ? LOCAL_PEER_SEQUENCE_ANCHOR
+  : version === LOCAL_SALUTATION_SEQUENCE_VERSION ? LOCAL_SALUTATION_SEQUENCE_ANCHOR
+  : version === LOCAL_OPEN_SPEECH_SEQUENCE_VERSION ? LOCAL_OPEN_SPEECH_SEQUENCE_ANCHOR : LOCAL_GROUP_CONTINUATION_ANCHOR;
 export const LOCAL_POINT_REPLY_ANCHOR = 'same-peer-local-point-reply';
 
 // Resolve authored speech from the current player-facing scene, not from the
@@ -167,6 +207,15 @@ function localQuotedRecipients(text, scene) {
 
 export function ordinaryDialogueSequence(raw, scene, targetId, version = 1) {
   if (version === 3) return ordinaryRoomShiftSource(raw, scene, targetId);
+  if (isLocalComposedDialogueSequence(version)) {
+    const proof = version === LOCAL_INLINE_SAID_SEQUENCE_VERSION ? localInlineSaidSequenceSource(raw,scene)
+      : version === LOCAL_CARRIED_GAZE_SEQUENCE_VERSION ? localCarriedGazeSpeechSource(raw,scene)
+      : version === LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION ? localRoomThenPeerSequenceSource(raw,scene)
+      : version === LOCAL_GROUP_CONTINUATION_VERSION ? localGroupContinuationSource(raw, scene)
+      : version === LOCAL_SALUTATION_SEQUENCE_VERSION ? localSalutationSequenceSource(raw, scene)
+        : isLocalPeerDialogueSequence(version) ? localPeerSequenceSource(raw, scene, version) : localOpenSpeechSequenceSource(raw, scene);
+    return proof && (targetId === undefined || targetId === proof.targetId) ? proof : null;
+  }
   if ([4, 5, 6, 7, 8].includes(version)) {
     const proof = version === 4 ? ordinaryLocalSpeechSource(raw, scene) : ordinaryObservedOrientationSource(raw, scene, version);
     return proof && (targetId === undefined || targetId === proof.targetId) ? proof : null;
@@ -232,13 +281,14 @@ export function ordinaryDialogueSequence(raw, scene, targetId, version = 1) {
 }
 
 export function dialogueSequencePerformance(raw, scene, intent, version) {
-  if (!ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(version) || intent?.type !== 'conversation' || version !== 4 && intent.speechScope !== undefined) return null;
+  const scoped = version === 4 || isLocalComposedDialogueSequence(version);
+  if (!ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(version) || intent?.type !== 'conversation' || !scoped && intent.speechScope !== undefined) return null;
   const sequence = ordinaryDialogueSequence(raw, scene, intent.targetId, version), first = sequence?.parts[0];
-  if (!first || first.text !== intent.playerText || version === 4
+  if (!first || first.text !== intent.playerText || scoped
     && (first.speechScope !== intent.speechScope || first.targetId !== intent.targetId)) return null;
   const { targetId, roomId, parts, anchor } = sequence;
   return { rawInput: raw.slice(first.start - 1, first.end + 1), ordinaryDialogueSequenceVersion: version,
-    dialogueSequence: { ...(version === 4 && first.speechScope === 'room' ? { speechScope: 'room' } : { targetId }), roomId,
+    dialogueSequence: { ...(scoped && first.speechScope === 'room' ? { speechScope: 'room' } : { targetId }), roomId,
       spans: parts.map(({ kind, start, end }) => ({ kind, start, end })), ...(anchor ? { anchor } : {}) } };
 }
 
@@ -246,6 +296,20 @@ export function dialogueSequencePerformance(raw, scene, intent, version) {
 // proof shape; admission/recovery must rebuild the proof from the full source.
 export function dialogueSequenceFirstSelection(data, targetId) {
   const proof = data.dialogueSequence;
+  if (isLocalComposedDialogueSequence(data.ordinaryDialogueSequenceVersion)) {
+    const version = data.ordinaryDialogueSequenceVersion;
+    const group = data.intent?.speechScope === 'room';
+    if (proof?.anchor !== localComposedDialogueAnchor(version)
+      || hasRoomRootCohortDialogueSequence(version) && !group
+      || isLocalPeerDialogueSequence(version) && group || requiresDeliveredPeerDialogueSequence(version) && proof.targetId !== data.scene?.replyPeer || proof.roomId !== data.scene?.roomId
+      || (group ? proof.speechScope !== 'room' || Object.hasOwn(proof, 'targetId')
+        : proof.targetId !== targetId || data.scene?.nearby?.filter(row => row.id === targetId).length !== 1)) return null;
+    const input = data.rawInput, quote = typeof input === 'string' && strictQuoteRange(input), first = proof.spans?.[0];
+    if (!quote || quote.end !== input.length - 1 || first?.kind !== 'speech' || first.end - first.start !== quote.end - quote.start
+      || input.slice(quote.start, quote.end) !== data.intent.playerText) return null;
+    return group ? { ...quote, text: data.intent.playerText, form: 'current-room-group@1' }
+      : selected(input, targetId, quote.start, quote.end, 'current-quoted-address');
+  }
   if ([4, 5, 6, 7, 8].includes(data.ordinaryDialogueSequenceVersion)) {
     const version = data.ordinaryDialogueSequenceVersion;
     const group = data.intent?.speechScope === 'room';
@@ -336,13 +400,13 @@ const collectiveOpening = new RegExp(`^${localGroup}(?:(?:都|也|还|還|能|�
 const overtPluralAddress = /^(?:谢谢|謝謝|多谢|多謝|感谢|感謝|麻烦|麻煩|请|請|拜托|拜託)(?:你们|你們|大家|各位)(?:$|[。！？!?，,…\s]|告诉|告訴|回答|愿意|願意|说明|說明|帮|幫|听|聽|说|說)/u;
 const localAddressExclusion = /^(?:(?:我(?:们|們)|咱们|咱們|你们|你們)(?:俩|倆|两人|兩人|两位|兩位|小组|小組|这队|這隊)|除了|只(?:问|問|对|對)|仅(?:问|問|对|對)|(?:门外|門外|隔壁|楼上|樓上|远处|遠處)(?:有没有|有沒有|有人|有谁|有誰|的(?:大家|各位|人))|(?:谢谢|謝謝|多谢|多謝|感谢|感謝|麻烦|麻煩|请|請|拜托|拜託)(?:你|您)(?!们|們))/u;
 
-function roomFixtureReference(text, scene) {
+function roomFixtureOccurrences(text, scene) {
   const location = scene.location;
-  if (typeof location !== 'string' || !location || typeof scene.description !== 'string') return false;
+  if (typeof location !== 'string' || !location || typeof scene.description !== 'string') return 0;
   const describe = scene.description.trim().replace(/[。！!]$/u, '');
   // This is the current room's positive authored description, not known
   // history or a nearby property's caption. Reject negatives/occlusion.
-  if (/(?:没有|沒有|不存在|不见|不見|不可见|不可見|看不|望不|遮|挡|擋|隔|过去|過去|原本|曾经|曾經)/u.test(describe)) return false;
+  if (/(?:没有|沒有|不存在|不见|不見|不可见|不可見|看不|望不|遮|挡|擋|隔|过去|過去|原本|曾经|曾經)/u.test(describe)) return 0;
   const qualified = ['里的', '裡的', '内的', '內的'].find(prep => text.startsWith(`${location}${prep}`));
   const ref = qualified ? text.slice(location.length + qualified.length) : text;
   let catalog;
@@ -350,8 +414,9 @@ function roomFixtureReference(text, scene) {
   for (const prep of ['里有', '裡有', '内有', '內有']) {
     if (describe.startsWith(`${location}${prep}`)) catalog = describe.slice(location.length + prep.length);
   }
-  return !!catalog && catalog.split(/(?:、|和|与|與|及)/u).some(item => compare(item) === compare(ref));
+  return catalog?.split(/(?:、|和|与|與|及)/u).filter(item => compare(item) === compare(ref)).length ?? 0;
 }
+const roomFixtureReference = (text, scene) => roomFixtureOccurrences(text, scene) > 0;
 
 // Bounded, composable optical observation. A carryable object must already
 // be in the current visible object projection; a room fixture is not an item.
@@ -443,6 +508,658 @@ export function ordinaryLocalSpeechSource(raw, scene) {
   if (!parts.some(part => part.speechScope === 'room')) return null;
   const first = parts[0];
   return { version: 4, anchor: LOCAL_SPEECH_ANCHOR, roomId: scene.roomId, ...(first.targetId ? { targetId: first.targetId } : {}), parts };
+}
+
+// V9 admits only the player's exact local sequence. Quote scopes are independent
+// of optical gestures; a pause or room glance neither changes rooms nor names
+// a recipient. V4 keeps its issued source grammar and proof shape.
+const continuationCrowd = /^(?:我\s*)?(?:(?:先|又|再|便|接着|接著|随后|隨後)\s*)?(?:看向|望向|环顾|環顧|扫视|掃視|打量|看了看|望了望)(?:(?:眼前|面前|身边|身邊|这里|這裡|在场|在場|周围|周圍)(?:的)?)?(?:大家|众人|眾人|各位|人群|几(?:个|個)人|几位|幾位|幾個人|这一群人|這一群人)$/u;
+const continuationNod = /^(?:轻轻|輕輕|微微|略微)?(?:点(?:了点)?头|點(?:了點)?頭|点头示意|點頭示意)$/u;
+const continuationPause = /^(?:(?:稍|略)作停顿|(?:稍微|略微)?(?:停顿了?一下|顿了顿|停了一下|停了片刻|停顿片刻|停頓了一下|頓了頓|停頓片刻))$/u;
+const continuationRoomGaze = /^(?:看向|望向|看了看|看了一眼|望了一眼|扫了一眼|掃了一眼|瞥了一眼)([^，,。！？；;\n]{1,40})$/u;
+const continuationConnector = /^(?:我\s*)?(?:(?:先|又|再|便|接着|接著|然后|然後|随后|隨後)\s*)?/u;
+const continuationReply = /^(?:[嗯哦啊]+[，,、…\s]+)?(?:(?:我)?(?:也)?(?:听见|听到|听清|聽見|聽到|聽清)(?:了|过|過)?|(?:我)?(?:知道|明白|懂)了|(?:没|沒有|没有)(?:听|聽)(?:清|见|見|到)|嗯+|哦+|好(?:的)?|是(?:的)?|对|對|没错|沒錯)(?=[。！？…，,；;\s]|$)/u;
+const remoteGroupVocative = /^(?:(?:门外|門外|窗外|隔壁|楼上|樓上|楼下|樓下|远处|遠處|对面房间|對面房間)(?:的)?(?:大家|众人|眾人|各位|你们|你們|诸位|諸位)|只(?:向|对|對)|单独(?:向|对|對)|單獨(?:向|對))/u;
+
+export function localGroupContinuationFocus(action, scene) {
+  if (typeof action !== 'string' || !localRoomSpeechScene(scene) || outsideGroupBoundary.test(action)
+    || !/^我\s*/u.test(action) || !/[。！!]$/u.test(action)) return null;
+  const clauses = action.slice(0, -1).split(/[，,]/u);
+  if (clauses.length > 2) return null;
+  const focus = [];
+  for (const clause of clauses) {
+    const piece = clause.trim(), bare = piece.replace(continuationConnector, '');
+    if (continuationCrowd.test(piece) || continuationCrowd.test(bare)) focus.push({ kind: 'crowd' });
+    else if (continuationNod.test(bare)) focus.push({ kind: 'nod' });
+    else if (continuationPause.test(bare)) focus.push({ kind: 'pause' });
+    else {
+      const location = continuationRoomGaze.exec(bare)?.[1]?.trim();
+      if (location && typeof scene.location === 'string' && compare(location) === compare(scene.location))
+        focus.push({ kind: 'room', roomId: scene.roomId });
+      else {
+        const observed = observedOrientationFocus(`我${bare}。`, scene);
+        if (!observed) return null;
+        focus.push(...observed);
+      }
+    }
+  }
+  return focus;
+}
+
+// This lexical claim grants no permission. If the current proof fails, a
+// fresh group sequence clarifies rather than narrowing plurals to a replyPeer.
+export function localGroupContinuationDomain(raw) {
+  const quotes = topLevelPlayerQuotes(raw);
+  if (![2, 3].includes(quotes?.length) || raw.length > 1400) return false;
+  return quotes.some(({ open, close, start, end }) => roomGroupSpeechLiteral(raw.slice(open, close))
+    && raw.slice(start, end).split(/[。！？!?；;…]+/u).map(row => row.trim()).some(row =>
+      groupVocative.test(row) || collectiveOpening.test(row) || overtPluralAddress.test(row)
+      || localOpenAddress.test(row) || includedRoomVocative.test(row) || remoteGroupVocative.test(row)
+      || /^(?:你们|你們)|^(?:诸位|諸位)[，,：:！!]/u.test(row)));
+}
+
+export function localGroupContinuationSource(raw, scene) {
+  if (typeof raw !== 'string' || raw.length > 1400 || /[<>\u0000-\u0009\u000b-\u001f\u007f]/u.test(raw)
+    || !localRoomSpeechScene(scene)) return null;
+  const quotes = topLevelPlayerQuotes(raw);
+  if (![2, 3].includes(quotes?.length)) return null;
+  const ranges = []; let from = 0;
+  for (const gap of raw.matchAll(/\n[ \t]*\n(?:[ \t]*\n)*/gu)) { ranges.push([from, gap.index]); from = gap.index + gap[0].length; }
+  ranges.push([from, raw.length]);
+  let consumed = 0, prelude;
+  const parts = [];
+  for (const [lo, hi] of ranges) {
+    const slice = raw.slice(lo, hi), action = slice.trim(), start = lo + slice.search(/\S/u), end = start + action.length;
+    if (!action || /\n/u.test(action)) return null;
+    const quote = quotes[consumed];
+    if (quote?.open === start && quote.close === end) {
+      const text = raw.slice(quote.start, quote.end);
+      if (!text.trim() || !roomGroupSpeechLiteral(action) || text.split(/[。！？!?；;，,：:]+/u).some(row => remoteGroupVocative.test(row.trim()))) return null;
+      parts.push({ kind: 'speech', start: quote.start, end: quote.end, text }); consumed++;
+    } else {
+      const focus = localGroupContinuationFocus(action, scene);
+      if (!focus || consumed === quotes.length || parts.at(-1)?.kind === 'transition' || !consumed && prelude) return null;
+      const part = { kind: 'transition', start, end, action, focus };
+      if (consumed) parts.push(part); else prelude = part;
+    }
+  }
+  if (consumed !== quotes.length) return null;
+  // The only non-group scope allowed is the first quote: an explicit local
+  // vocative or a syntactic reply to the one host-bound incoming question.
+  // Bare "we", a group glance or stale history do not choose the group/peer.
+  for (const [i, part] of parts.entries()) if (part.kind === 'speech') {
+    const previous = parts[i - 1] ?? prelude;
+    const binding = localSpeechScope(part.text, scene, false, previous, parts[i + 1]);
+    if (binding?.speechScope === 'room') Object.assign(part, binding);
+    else if (!i && binding?.targetId) Object.assign(part, binding);
+    else if (!i && scene.replyPeer && continuationReply.test(part.text.trim()) && samePeerSpeech(part.text, scene, scene.replyPeer)
+      && resolvePlayerAddress(raw.slice(part.start - 1, part.end + 1), scene, scene.replyPeer, 1)?.text === part.text)
+      part.targetId = scene.replyPeer;
+    else return null;
+  }
+  const first = parts[0];
+  return { version: LOCAL_GROUP_CONTINUATION_VERSION, anchor: LOCAL_GROUP_CONTINUATION_ANCHOR, roomId: scene.roomId,
+    ...(prelude ? { prelude } : {}), ...(first.targetId ? { targetId: first.targetId } : {}), parts };
+}
+
+// V10 recognizes literal local open speech. Positive sentence forms, not the
+// absence of a model target, establish that no exclusive addressee was chosen.
+const openSpeechLead = /^(?:我(?:也|还|還|倒|只是)?(?:想|希望|愿意|願意|觉得|覺得|认为|認為|赞成|贊成|同意|听见|聽見|听到|聽到|没听清|沒聽清|不清楚|没弄明白)|(?:是啊|确实|確實|说得对|說得對|有道理)(?:[，,\s]|$))/u;
+const openProposalLead = /^(?:(?:要不(?!要)(?:然)?|不如)[，,\s]*(?:(?:先|还是|還是)[，,\s]*)?|(?:(?:我(?:们|們)|咱(?:们|們))\s*)?(?:要不要|能不能|可不可以|是不是(?:可以|该|該)|是否(?:可以|应该|應該)|还是先|還是先)\s*)/u;
+const openProposalAction = /^(?:我们|我們|咱们|咱們)?\s*(?:(?:先|一起|一同|顺便|順便)\s*)?(?:看看|看一看|瞧瞧|听听|聽聽|问问|問問|等(?:等|一等|一会|一會|片刻)|弄清|搞清|想想|商量|确认|確認|打听|打聽|找(?:找|一下)|了解|留意|去(?:看|问|問|找)|往[^，,。！？!?]{1,30}(?:看看|看一看))/u;
+const openQuestionLead = /^(?:(?:请问|請問)[，,：:\s]*)?(?:(?:有谁|有誰|有(?:没有|沒有)?人)(?:知道|见过|見過|听见|聽見|看过|看過|听说|聽說|记得|記得|能)|(?:接下来|接下來|现在|現在|这会儿|這會兒)(?:要|该|該|可以)?(?:怎么办|怎麼辦|怎么走|怎麼走)|(?:怎么|怎麼)(?:才能|走|办|辦))/u;
+const firstPersonAddress = /(?:[你您]|(?:请|請|麻烦|麻煩|拜托|拜託)(?:帮|幫|告诉|告訴|回答|回答我|过来|過來|说|說)|(?:想|希望)(?:问|問)(?!(?:问|問|个问题|個問題|一件事))|(?:想|希望)(?:请|請)(?:这|這|那|某|戴|穿|[\p{Script=Han}]{1,12}(?:同学|同學|小姐|先生|回答|帮忙|幫忙))|(?:想|希望|打算)(?:对|對|朝|向|叫|喊|让|讓)|(?:就|只|单独|單獨)(?:问|問|叫|找|对|對|让|讓)(?:这|這|那|某|戴|穿|[\p{Script=Han}]{1,12}(?:同学|同學|小姐|先生|回答|帮忙|幫忙)))/u;
+const openQuoteAttribution = /^(?:(?:我|她|他|大家).{0,8}(?:心想|暗想|默念|想道|回忆|回憶|记得|記得|引用|复述|復述|读出|讀出|转述|轉述)|(?:她|他|别人|別人|有人|\p{Script=Han}{2,8})(?:刚才|剛才|昨天|曾经|曾經)?(?:说过|說過|说道|說道|说了|說了|说|說)(?:[：:]|$))/u;
+const inlineRoomDirection = /^我(?:(?:先|又|再|接着|接著|然后|然後|随后|隨後)\s*)?(?:(?:朝|往|向)\s*([^，,。！？；;\n]{1,32}?)\s*(?:前方|前面|深处|深處|那边|那邊)?(?:看|望)(?:(?:了)?(?:一眼|一下)|了(?:看|望))|(?:看|望)(?:了)?一眼\s*([^，,。！？；;\n]{1,32}?)(?:前方|前面|深处|深處|那边|那邊))$/u;
+const openSpeechContinuation = /^(?:再|也|或者|然后|然後|而且|毕竟|畢竟|因为|因為|不过|不過|所以|否则|否則|至少)/u;
+
+function openSpeechText(text, scene) {
+  if (typeof text !== 'string' || !text.trim() || /[<>「」『』“”"\p{Cc}\p{Cf}]/u.test(text) || firstPersonAddress.test(text)) return false;
+  const sentences = text.trim().match(/[^。！？!?；;]+(?:[。！？!?；;]+|$)/gu);
+  if (!sentences?.length || sentences.join('') !== text.trim()) return false;
+  return sentences.every(sentence => {
+    const full = sentence.trim().replace(/^(?:(?:嗯+|哦+|啊+|呃+)[，,、…\s]+)+/u, '');
+    const clauses = full.split(/[，,：:]/u).map(row => row.trim());
+    if (clauses.some(row => remoteGroupVocative.test(row) || openQuoteAttribution.test(row) || reporting.test(row)
+      || scene && localQuotedRecipients(row, scene).length)) return false;
+    const hypothetical = /^(?:如果|要是|假如|若|倘若)[^，,：:]{1,70}[，,]\s*(.+)$/u.exec(full);
+    const speech = (hypothetical?.[1] ?? full).replace(/^(?:是啊|确实|確實|说得对|說得對|有道理)[，,]\s*/u, '')
+      .replace(/^(?:请问|請問)[，,：:]\s*/u, '');
+    const proposal = openProposalLead.exec(speech), query = /[？?]$/u.test(speech);
+    // A short ambiguous addressee inserted after a comma must not turn the
+    // entire line into ambient speech simply because the head was open.
+    const continuation = body => body.split(/[，,：:]/u).slice(1).map(row => row.trim())
+      .every(row => openSpeechContinuation.test(row) || openSpeechLead.test(row));
+    if (proposal && openProposalAction.test(speech.slice(proposal[0].length)) && (query || !hypothetical && /^(?:要不|不如)/u.test(speech)))
+      return continuation(speech.slice(proposal[0].length));
+    if (hypothetical || notCurrent.test(full) || !continuation(speech)) return false;
+    return query ? openQuestionLead.test(speech) : openSpeechLead.test(speech.replace(/[。！!]+$/u, ''));
+  });
+}
+
+function openSpeechGestureSurface(action) {
+  if (typeof action !== 'string' || !/^我\s*/u.test(action) || /\n/u.test(action) || outsideGroupBoundary.test(action)) return null;
+  const plain = action.replace(/[，,。.!！；;]$/u, '');
+  const clauses = plain.split(/[，,]/u);
+  return clauses.length <= 2 && clauses.every(piece => {
+    const original = piece.trim(), body = original.replace(continuationConnector, '');
+    return continuationCrowd.test(body) || continuationNod.test(body) || continuationPause.test(body)
+      || continuationRoomGaze.test(body) || inlineRoomDirection.test(original) || broaderGlance.test(original)
+      || orientationReference.test(original);
+  }) ? plain : null;
+}
+
+export function localOpenSpeechSequenceFocus(action, scene) {
+  const plain = openSpeechGestureSurface(action);
+  if (!plain || !localRoomSpeechScene(scene)) return null;
+  const direction = inlineRoomDirection.exec(plain), ref = direction && (direction[1] ?? direction[2]).trim();
+  if (ref && typeof scene.location === 'string' && compare(ref) === compare(scene.location)) return [{ kind: 'room', roomId: scene.roomId }];
+  // Focusing on a person is evidence of a possible directed turn, not ambient
+  // authority. The remaining visual transitions describe already local facts.
+  const focus = localGroupContinuationFocus(`${plain}。`, scene);
+  return focus?.every(row => row.kind !== 'person') ? focus : null;
+}
+
+function openLocalSequenceSpans(raw) {
+  if (typeof raw !== 'string' || raw.length > 1400 || /[<>\u0000-\u0009\u000b-\u001f\u007f\p{Cf}]/u.test(raw)) return null;
+  const quotes = topLevelPlayerQuotes(raw);
+  if (![2, 3].includes(quotes?.length) || raw.slice(quotes.at(-1).close).trim()) return null;
+  let offset = 0, prelude; const parts = [];
+  for (const { open, start, end, close } of quotes) {
+    const segment = raw.slice(offset, open), action = segment.trim(), text = raw.slice(start, end);
+    if (!openSpeechText(text)) return null;
+    if (action) {
+      if (!openSpeechGestureSurface(action)) return null;
+      const at = offset + segment.search(/\S/u);
+      const part = { kind: 'transition', start: at, end: at + action.length, action };
+      if (!parts.length) prelude = part; else parts.push(part);
+    }
+    parts.push({ kind: 'speech', start, end, text, speechScope: 'room' }); offset = close;
+  }
+  return { prelude, parts };
+}
+
+export const localOpenSpeechSequenceDomain = raw => Boolean(openLocalSequenceSpans(raw));
+export function localComposedDialogueDomain(raw, version) {
+  if (version===LOCAL_INLINE_SAID_SEQUENCE_VERSION) return Boolean(localInlineSaidParts(raw));
+  if (version===LOCAL_CARRIED_GAZE_SEQUENCE_VERSION) return Boolean(localCarriedGazeSpeechParts(raw));
+  if (version===LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION) return Boolean(localRoomThenPeerParts(raw));
+  if (version === LOCAL_PEER_FIXTURE_SEQUENCE_VERSION) return Boolean(localPeerFixtureParts(raw));
+  if (isNamedGazeDialogueSequence(version)) {
+    const source=localExplicitGazeSpeechParts(raw);
+    return Boolean(source && (version!==LOCAL_STOPPED_GAZE_SPEECH_VERSION || stoppedOwnGestureFrame(source.action)));
+  }
+  if (version === LOCAL_HEARD_ECHO_SEQUENCE_VERSION) return Boolean(localHeardEchoParts(raw));
+  if (isLocalPeerDialogueSequence(version)) return version === LOCAL_PEER_ORIENTATION_SEQUENCE_VERSION
+    ? localPeerOrientationSequenceDomain(raw) : isStructuralPeerDialogueSequence(version)
+      ? localStructuralPeerSequenceDomain(raw) : localPeerSequenceDomain(raw);
+  return version === LOCAL_GROUP_CONTINUATION_VERSION ? localGroupContinuationDomain(raw)
+    : version === LOCAL_SALUTATION_SEQUENCE_VERSION ? localSalutationSequenceDomain(raw)
+      : version === LOCAL_OPEN_SPEECH_SEQUENCE_VERSION && localOpenSpeechSequenceDomain(raw);
+}
+export function localOpenSpeechSequenceSource(raw, scene) {
+  if (!localRoomSpeechScene(scene)) return null;
+  const proof = openLocalSequenceSpans(raw);
+  if (!proof) return null;
+  const { prelude, parts } = proof;
+  for (const part of prelude ? [prelude, ...parts] : parts) {
+    if (part.kind === 'speech') { if (!openSpeechText(part.text, scene)) return null; }
+    else {
+      const focus = localOpenSpeechSequenceFocus(part.action, scene);
+      if (!focus) return null;
+      part.focus = focus;
+    }
+  }
+  return { version: LOCAL_OPEN_SPEECH_SEQUENCE_VERSION, anchor: LOCAL_OPEN_SPEECH_SEQUENCE_ANCHOR, roomId: scene.roomId,
+    ...(prelude ? { prelude } : {}), parts };
+}
+
+// V11 separates the syntax of 2–3 exact spoken clips, a positive collective
+// opening and bounded stationary gestures. A visual gap never chooses an
+// addressee. Missing object evidence only limits the observable result.
+const salutation = new RegExp(`^(?:${localGroup}|诸位|諸位|在座各位)(?:[，,、]\\s*)?(?:好(?:啊|呀)?|早(?:上好)?|上午好|中午好|下午好|晚上好|辛苦了)(?=[，,、。！？!?；;\\s]|$)`, 'u');
+const reverseSalutation = new RegExp(`^(?:早上好|上午好|下午好|晚上好)(?:[，,、]\\s*)?${localGroup}(?=[，,、。！？!?；;\\s]|$)`, 'u');
+const salutationIntro = /^(?:我是|我叫|我的名字是|叫我|请叫我|請叫我|(?:初次见面|初次見面)|请多关照|請多關照|请多指教|請多指教)(?:[\p{L}\p{M}\p{N}·・’' -]{0,24})$/u;
+const neutralLead = /^(?:嗯+|哦+|啊+|那个|那個|请问|請問|不好意思|打扰了|打擾了|对了|對了|不过|不過|另外|还有|還有|所以|如果|要是|现在|現在|刚才|剛才|这里|這裡|目前|那么|那麼|只是|接下来|接下來|确实|確實|请稍等|請稍等)$/u;
+const salutationDirected = /(?:[你您](?!们|們)|(?:只|仅|僅|不|没|沒)(?:向|对|對|问|問|跟)(?:着|著)?(?:这里|這裡|在场|在場|大家|众人|眾人|你们|你們|某|那|这|這)|(?:外面|门外|門外|窗外|隔壁|邻室|鄰室|楼上|樓上|楼下|樓下|远处|遠處)(?:的|各位|大家|有人|有没有|有沒有|能听|能聽)|(?:转告|轉告|代我问|代我問|传话|傳話)|(?:想|希望|打算)(?:单独|單獨|私下|悄悄)|(?:那|这|這)(?:个人|個人|位|两位|兩位)(?:[,，：:]|能|请|請|请问|請問|帮|幫))/u;
+const salutationQuestion = /(?:吗|嗎|么|麼|呢|是不是|有没|有沒|是否|有没有|有沒有|哪里|哪裡|什么|什麼|怎么|怎麼|谁|誰|多少|几时|幾時|哪(?:里|裡|位|个|個|些|天|时|時)|可不可以|能不能|会不会|會不會|要不要|行不行)/u;
+const salutationStillStop = /^(?:(?:在|于|於)(?:原地|当地|當地|(?:眼前|当前|當前|这边|這邊)(?:的)?(?:门口|門口|入口|门边|門邊)|门口|門口|入口|门边|門邊|门前|門前))?(?:停住(?:脚步|腳步)?|停下(?:了)?(?:脚步|腳步)?|停了片刻|站定|站在原地|留在原地)$/u;
+const salutationDistance = /^(?:和|与|與)?(?:(?:眼前|在场|在場|房间里|房間裡|这里|這裡)(?:的)?(?:众人|眾人|大家|人群|人))?(?:仍旧|仍舊|继续|繼續)?(?:保持(?:着|著)?|留(?:着|著)|隔着|隔著)(?:一点|一點|一些|些许|些許|一小段|一段|适当|適當)(?:的)?距离$/u;
+const salutationLook = /^(?:(?:将|將|把)\s*(?:视线|視線|目光)\s*(?:移向|移回|投向|转向|轉向|落在)|(?:看|望|瞥|瞧|扫|掃)(?:了)?(?:一眼|一下)|(?:看向|望向|看了看|望了望|留意|打量(?:了?一下)?|扫视|掃視|环顾|環顧))\s*([^，,。！？；;\n]{1,64})$/u;
+const salutationCrowd = /^(?:(?:当前|當前|眼前|面前|身边|身邊|周围|周圍|在场|在場|这里|這裡|屋内|屋內|屋里|屋裡|室内|室內|房间里|房間裡)(?:的)?)?(?:人|人们|人們|大家|人群|众人|眾人|各位|几个人|幾個人)$/u;
+const salutationArea = /^(?:(?:本房|当前|當前|眼前|近处|近處|房间|房間)(?:的)?)?(角落|墙角|牆角|墙边|牆邊|门边|門邊|门侧|門側|门旁|門旁|门口|門口|桌边|桌邊|窗边|窗邊)(?:(?:里|裡|内|內|旁|的){0,3})/u;
+const salutationOpticalRisk = /(?:门外|門外|窗外|隔壁|邻室|鄰室|远处|遠處|楼上|樓上|楼下|樓下|不在|消失|看不见|看不見|尝试触碰|嘱咐|嘱託|嘱托|企图|企圖|拿|取出|伸手|撬|拔|搬|推|关上|關上|打开|打開|数了数|數了數|瞄准|瞄準)/u;
+
+function salutationSpeech(text, scene, first) {
+  let body = text.trim();
+  if (!body || /[<>「」『』“”"\p{Cc}\p{Cf}]/u.test(body)) return false;
+  const opening = first && (salutation.exec(body) || reverseSalutation.exec(body));
+  if (first && !opening) return false;
+  if (opening) body = body.slice(opening[0].length).replace(/^[。！？!?；;，,、\s]+/u, '');
+  if (!body) return Boolean(opening);
+  return body.split(/(?<=[。！？!?；;])/u).every(sentence => {
+    const source = sentence.trim(), bare = source.replace(/[。！？!?；;]+$/u, '');
+    if (!bare || salutationDirected.test(bare)) return false;
+    const clauses = bare.split(/[，,、：:]/u).map(row => row.trim());
+    if (clauses.some(row => !row || localAddressExclusion.test(row) || remoteGroupVocative.test(row)
+      || openQuoteAttribution.test(row) || reporting.test(row) || notCurrent.test(row)
+      || scene && localQuotedRecipients(row, scene).length)) return false;
+    if (salutationIntro.test(bare) || openSpeechText(source, scene) || salutation.test(source) || reverseSalutation.test(source)) return true;
+    if (/^[？?]$/u.test(source.slice(-1)) && salutationQuestion.test(bare)) {
+      const lead = clauses[0];
+      // In an established room turn an actor can be the grammatical topic of
+      // a question. A new unsupported vocative is not a topic or group member.
+      return clauses.length === 1 || neutralLead.test(lead) || /^我(?:想|觉得|覺得|听说|聽說|记得|記得)/u.test(lead)
+        || new RegExp(`^${localGroup}$`, 'u').test(lead);
+    }
+    return /^(?:我(?:是|叫|想|希望|觉得|覺得|听说|聽說|还|還|刚|剛|只|并|並|已经|已經)|(?:这里|這裡|现在|現在|刚才|剛才|目前|接下来|接下來))/u.test(bare)
+      && (clauses.length === 1 || clauses.slice(1).every(row => neutralLead.test(row) || /^(?:我|也|再|不过|不過|所以|因为|因為|但|还|還)/u.test(row)));
+  });
+}
+
+export function localSalutationSequenceDomain(raw) {
+  if (typeof raw !== 'string' || raw.length > 1400 || /[<>\u0000-\u0009\u000b-\u001f\u007f\p{Cf}]/u.test(raw)) return false;
+  const quotes = topLevelPlayerQuotes(raw);
+  return [2, 3].includes(quotes?.length) && (salutation.test(raw.slice(quotes[0].start, quotes[0].end).trim())
+    || reverseSalutation.test(raw.slice(quotes[0].start, quotes[0].end).trim()));
+}
+
+// Do not parse public captions or prior narrator prose as physical evidence.
+// The optical grammar references only issued objects and current room fixtures.
+const peerGaze = /^(?:她|他|对方|對方|那位|面前那位)$/u;
+const releaseGaze = /^(?:收回|移开|移開|挪开|挪開)(?:了)?(?:目光|视线|視線)$/u;
+const peerScene = (scene, peer) => sameRoomSequence(scene) && scene.nearby?.filter(row => row.id === peer).length === 1;
+const peerHeadShake = /^(?:轻轻|輕輕|微微|略微|轻|輕)?[摇搖](?:了?[摇搖]|了)?[头頭]$/u;
+const peerHeadNod = /^(?:轻轻|輕輕|微微|略微|轻|輕)?[点點](?:了?[点點]|了)?[头頭]$/u;
+const namedPeerTurn = /^(?:转向|轉向|转头看向|轉頭看向|转身面向|轉身面向|面向|朝向|看向|望向)\s*([^，,。！？；;\n]{1,64})$/u;
+const peerBodyTurn = /^(?:转向|轉向|转头看向|轉頭看向|转身面向|轉身面向|面向|朝向)/u;
+const gestureBare = row => row.replace(/^(?:我\s*)?(?:(?:接着|接著|然后|然後|随后|隨後|顺势|順勢|又|再|先|仍|便|就)\s*){0,2}/u, '');
+function localStationaryQuoteGesture(action, scene, peer, version) {
+  if (typeof action !== 'string' || !(peer ? peerScene(scene, peer) : localRoomSpeechScene(scene)) || /[\n\p{Cf}]/u.test(action) || outsideGroupBoundary.test(action.replace(/隔[着著](?=(?:一点|一點|一些|一段))/gu, '保持'))) return null;
+  const clauses = action.replace(/[，,。！!；;]$/u, '').split(/[，,。；;]/u).map(text => text.trim());
+  const structural = isStructuralPeerDialogueSequence(version);
+  const namedOrientation = structural || version === LOCAL_PEER_ORIENTATION_SEQUENCE_VERSION;
+  if (!clauses.length || clauses.length > 4 || !(namedOrientation && (namedPeerTurn.test(gestureBare(clauses[0])) || peerHeadShake.test(gestureBare(clauses[0])))
+    || /^(?:我\s*|(?:仍|仍旧|仍舊|先|再|又|稍|轻|輕|微|在|保持|停|站|看|望|瞧|扫|掃|把|将|將))/u.test(clauses[0]))) return null;
+  const focus = [], rendered = [];
+  for (const row of clauses) {
+    const bare = gestureBare(row);
+    if (structural) {
+      const direct = salutationLook.exec(bare)?.[1], angled = inlineRoomDirection.exec(`我${bare}`), oriented = orientationReference.exec(`我${bare}`);
+      const ref = (direct ?? angled?.[1] ?? angled?.[2] ?? oriented?.[1] ?? oriented?.[2])?.trim();
+      const threshold = ref && localThresholdFocus(ref, scene);
+      if (threshold) { focus.push(threshold); rendered.push(row); continue; }
+    }
+    if (namedOrientation) {
+      if (peerHeadShake.test(bare) || peerHeadNod.test(bare)
+        || version===LOCAL_HEARD_ECHO_SEQUENCE_VERSION && peerHeadNod.test(bare.replace(/^稍稍/u,''))) { focus.push({ kind: 'stationary' }); rendered.push(row); continue; }
+      const turn = namedPeerTurn.exec(bare);
+      // An explicit turn has a named person, not a place or a vague visual
+      // attempt. For a new peek at a known fixture, keep the ordinary visual lane.
+      const ref = turn?.[1].trim();
+      if (ref && (peerBodyTurn.test(bare) || !peerGaze.test(ref)
+        && !salutationCrowd.test(ref) && !salutationArea.test(ref) && !roomFixtureReference(ref, scene)
+        && !(scene.objects ?? []).some(o => typeof o.name === 'string' && compare(o.name) === compare(ref))
+        && (!scene.location || compare(ref) !== compare(scene.location)))) {
+        if (namedLocalReference(ref, scene, true) !== peer) return null;
+        focus.push({ kind: 'person', id: peer, ...([LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION, LOCAL_EXPLICIT_GAZE_SPEECH_VERSION, LOCAL_HEARD_ECHO_SEQUENCE_VERSION].includes(version) ? { explicit: true } : {}) }); rendered.push(row); continue;
+      }
+    }
+    if (salutationStillStop.test(bare) || continuationPause.test(bare) || continuationNod.test(bare) || salutationDistance.test(bare)) {
+      focus.push({ kind: 'stationary' }); rendered.push(row); continue;
+    }
+    if (peer && releaseGaze.test(bare)) { focus.push({ kind: 'stationary' }); rendered.push(row); continue; }
+    const observed = localOpenSpeechSequenceFocus(`我${bare}。`, scene);
+    const ref = (salutationLook.exec(bare)?.[1] ?? (peer ? broaderGlance.exec(`我${bare}`)?.[1] : undefined))?.trim();
+    if (!ref) {
+      if (!observed) return null;
+      focus.push(...observed); rendered.push(row); continue;
+    }
+    if (peer) {
+      const named = namedLocalReference(ref, scene, true);
+      if (named || peerGaze.test(ref)) {
+        if (named && named !== peer) return null;
+        focus.push({ kind: 'person', id: peer }); rendered.push(row); continue;
+      }
+    }
+    if (salutationCrowd.test(ref)) { focus.push({ kind: 'crowd' }); rendered.push(row); continue; }
+    if (observed) { focus.push(...observed); rendered.push(row); continue; }
+    if (!safeReference.test(ref.replace(/[、]/gu, '')) || salutationOpticalRisk.test(ref) || namedLocalReference(ref, scene, true)
+      || /(?:那|这|這)(?:个人|個人|位)|(?:的你|的您)|(?:先生|同学|同學|小姐|姐姐|哥哥)$/u.test(ref)) return null;
+    const area = salutationArea.exec(ref);
+    const subjects = (area ? ref.slice(area[0].length) : ref).split(/(?:、|和|与|與|及)/u).filter(Boolean);
+    if (subjects.length > 3) return null;
+    if (area && !subjects.length) { focus.push({ kind: 'area', label: area[1] }); rendered.push(row); continue; }
+    const proven = subjects.map(label => {
+      const matches = (scene.objects ?? []).filter(object => typeof object.id === 'string' && typeof object.name === 'string'
+        && compare(object.name) === compare(label) && !/(?:不可见|不可見|不可观察|不在场|遮挡|遮擋|远处|遠處|隔壁|封存|未知)/u.test(object.placement ?? '')
+        && (!area || typeof object.placement === 'string' && compare(object.placement).includes(compare(area[1]))));
+      return matches.length === 1 ? { kind: 'item', id: matches[0].id }
+        : !area && roomFixtureReference(label, scene) ? { kind: 'fixture', label } : null;
+    });
+    if (proven.every(Boolean) && proven.length) { focus.push(...proven); rendered.push(row); }
+    else {
+      focus.push({ kind: 'unconfirmed', ...(area ? { label: area[1] } : {}) });
+      rendered.push(area ? `朝${area[1]}望了一眼，暂未确认有什么` : '留意视线所及，暂未确认所找之物');
+    }
+  }
+  const enactment = rendered.every((row, index) => row === clauses[index]) ? action
+    : `${rendered[0].startsWith('我') ? '' : '我'}${rendered.join('，')}。`;
+  return { focus, enactment };
+}
+
+export const localSalutationGesture = (action, scene) => localStationaryQuoteGesture(action, scene);
+const neutralStoppedThought = /^(?:稍作思量|略一思索|稍微想了想|想了想|思索了片刻|在心里想了想|在心裡想了想)$/u;
+const ownIdleMotion = /^(?:停下|停止|停住|不再)(?:了)?\s*(?:(?:(?:用|拿)(?:自己(?:的)?)?(?:手指|指尖|手指头|手指頭)\s*)?(?:轻轻|輕輕|轻|輕)?(?:敲打|敲击|敲擊|敲|轻叩|輕叩|叩|拍打|拍|点|點)(?:自己(?:的)?|我的)?(?:膝盖|膝蓋|膝头|膝頭|膝上|大腿|腿上)(?:的(?:手|手指|动作|動作))?|(?:摆弄|擺弄|拨弄|撥弄|摩挲)(?:自己(?:的)?|我的)?(?:指尖|手指|指节|指節)(?:的(?:手|动作|動作))?)$/u;
+function stoppedOwnGestureFrame(action) {
+  if (typeof action!=='string' || !action.startsWith('我') || /[\n\p{Cf}]/u.test(action)) return null;
+  const clauses=action.replace(/[。！!]$/u,'').split(/[，,。；;]/u).map(row=>gestureBare(row.trim()));
+  if (![2,3].includes(clauses.length)) return null;
+  const gaze=clauses.at(-1), before=clauses.slice(0,-1);
+  if (!namedPeerTurn.test(gaze) || before.filter(row=>ownIdleMotion.test(row)).length!==1
+    || !before.every(row=>ownIdleMotion.test(row) || neutralStoppedThought.test(row))) return null;
+  return gaze;
+}
+export function localPeerSequenceGesture(action, scene, peer, version = LOCAL_PEER_SEQUENCE_VERSION) {
+  if (version===LOCAL_STOPPED_GAZE_SPEECH_VERSION) {
+    const gaze=stoppedOwnGestureFrame(action);
+    const observed=gaze && localStationaryQuoteGesture('我'+gaze+'。',scene,peer,LOCAL_EXPLICIT_GAZE_SPEECH_VERSION);
+    if (!observed || observed.focus.length!==1 || observed.focus[0].kind!=='person' || !observed.focus[0].explicit) return null;
+    return {focus:[{kind:'stationary'},...observed.focus],enactment:'我停了停，'+gaze+'。'};
+  }
+  if (!isStructuralPeerDialogueSequence(version) || typeof action !== 'string' || !action.includes('\n'))
+    return localStationaryQuoteGesture(action, scene, peer, version);
+  // Blank lines are presentation, not new mechanics. Prove each present
+  // stationary frame before joining its public action text in source order.
+  const pieces = action.split(/\n+/u).map(part => part.trim()).filter(Boolean);
+  if (pieces.length > 3) return null;
+  const clips = pieces.map(part => localStationaryQuoteGesture(part, scene, peer, version));
+  return clips.length && clips.every(Boolean) ? { focus: clips.flatMap(clip => clip.focus), enactment: clips.map(clip => clip.enactment).join(' ') } : null;
+}
+
+export function localPeerSequenceDomain(raw) {
+  if (typeof raw !== 'string' || raw.length > 1400 || /[<>\u0000-\u0009\u000b-\u001f\u007f\p{Cf}]/u.test(raw) || localSalutationSequenceDomain(raw)) return false;
+  const quotes = topLevelPlayerQuotes(raw);
+  return [2, 3].includes(quotes?.length) && /^[。！!.\s]*$/u.test(raw.slice(quotes.at(-1).close))
+    && quotes.some((quote, index) => raw.slice(index ? quotes[index - 1].close : 0, quote.open).trim());
+}
+
+export function localPeerOrientationSequenceDomain(raw) {
+  if (!localPeerSequenceDomain(raw)) return false;
+  const quotes = topLevelPlayerQuotes(raw);
+  return quotes.some((quote, index) => {
+    const clauses = raw.slice(index ? quotes[index - 1].close : 0, quote.open).split(/[，,。！!；;\n]/u).map(row => gestureBare(row.trim()));
+    return clauses.some(row => peerHeadShake.test(row) || peerBodyTurn.test(row))
+      || clauses.some(row => peerHeadNod.test(row)) && clauses.some(row => {
+        const reference = namedPeerTurn.exec(row)?.[1].trim();
+        return reference && !peerGaze.test(reference);
+      });
+  });
+}
+
+function localStructuralPeerSequenceDomain(raw) {
+  if (typeof raw !== 'string' || raw.length > 1400 || /[<>\u0000-\u0009\u000b-\u001f\u007f\p{Cf}]/u.test(raw) || localSalutationSequenceDomain(raw)) return false;
+  const quotes = topLevelPlayerQuotes(raw);
+  return [1, 2, 3].includes(quotes?.length) && (quotes.length > 1
+    || Boolean(raw.slice(0, quotes[0].open).trim() || raw.slice(quotes[0].close).replace(/[。！!.\s]/gu, '')));
+}
+
+function localPeerSequenceSpeech(text, scene, peer, version) {
+  if (!/[\p{L}\p{N}]/u.test(text) || /[<>「」『』“”"\p{Cc}\p{Cf}]/u.test(text) || !samePeerSpeech(text, scene, peer)) return false;
+  return text.split(/[。！？!?；;]/u).map(row => row.trim()).filter(Boolean).every(sentence => {
+    if (!isNamedGazeDialogueSequence(version) && notCurrent.test(sentence)
+      || reporting.test(sentence) || /[：:]/u.test(sentence) && openQuoteAttribution.test(sentence)
+      || salutation.test(sentence) || reverseSalutation.test(sentence)) return false;
+    const body = isStructuralPeerDialogueSequence(version) ? sentence.replace(addressedCourtesy, '') : sentence;
+    const clauses = body.split(/[，,、：:]/u).map(row => row.trim()).filter(Boolean);
+    if (clauses.some(clause => remoteGroupVocative.test(clause) || localAddressExclusion.test(clause)
+      || /^(?:门外|門外|窗外|隔壁|邻室|鄰室|楼上|樓上|楼下|樓下|远处|遠處)(?:的|各位|有谁|有誰)|^(?:我)?(?:只|另外|另向|改向|转向|轉向|单独|單獨|私下)(?:对|對|问|問|向|找|请|請)|^(?:我)?(?:先|来|來|得|要|就)?(?:替|代)(?:别人|別人|她|他)(?:说|說|问|問)/u.test(clause))) return false;
+    const lead = clauses[0];
+    // A short unsupported vocative before a comma does not inherit the ask.
+    return clauses.length < 2 || !/^\p{Script=Han}{2,5}$/u.test(lead) || neutralLead.test(lead)
+      || /^(?:我|你|您|但是|不过|不過|因为|因為|不是|当然|當然|说实话|說實話|没错|沒錯|目前|刚才|剛才|原来|原來|是这样|是這樣|没|沒)/u.test(lead)
+      || isStructuralPeerDialogueSequence(version) && acknowledgement.test(lead)
+      || isNamedGazeDialogueSequence(version) && /^(?:如果|假如|要是|若|倘若)|(?:的话|的話)$/u.test(lead)
+       || localQuotedRecipients(body, scene).includes(peer);
+  });
+}
+
+export function localSalutationSequenceSource(raw, scene) {
+  return localSalutationSequenceDomain(raw) && localRoomSpeechScene(scene)
+    ? localStationaryQuotedSequence(raw, scene, LOCAL_SALUTATION_SEQUENCE_VERSION) : null;
+}
+const fixtureApproachFrame = /^我\s*(?:(?:又|再|先|随后|隨後|接着|接著|然后|然後|便|就)\s*)?(?:(起身|站起身|站起来|站起來)\s*)?(?:(?:走近|靠近)\s*([^，,。！？；;\n]{1,36})|(?:朝|向|往)\s*([^，,。！？；;\n]{1,36}?)\s*(?:走了?几步|走了?幾步|迈步|邁步|走近))[，,；;]\s*((?:我\s*)?.{1,56}?)[。！!]?$/u;
+const fixtureLookDirection = /^(?:我\s*)?(?:(?:朝|向|往)\s*(.+?)\s*(?:看|望)(?:了?一眼|去|了看|了望)?|(?:看向|望向|看了看|看了一眼|看看|瞧了瞧|观察|觀察)\s*(.+))$/u;
+const fixtureInterior = /^(?:里面|裡面|里边|裡邊|内部|內部|内侧|內側)$/u;
+export function localFixtureApproach(raw, scene) {
+  if (typeof raw !== 'string' || !sameRoomSequence(scene) || /[<>\u0000-\u001f\u007f\p{Cf}]/u.test(raw) || outsideGroupBoundary.test(raw)) return null;
+  const step = fixtureApproachFrame.exec(raw), look = step && fixtureLookDirection.exec(step[4].replace(/[。！!]$/u, ''));
+  const ref = step && (step[2] ?? step[3]).trim(), view = look && (look[1] ?? look[2]).trim();
+  if (!ref || !view || !safeReference.test(ref) || noAmbiguousConjunction.test(ref) || referenceContainsEnactment.test(ref)
+    || roomFixtureOccurrences(ref, scene) !== 1 || namedLocalReference(ref, scene, true) || localThresholdFocus(ref, scene)) return null;
+  const inside = fixtureInterior.test(view) || ['里面', '裡面', '里边', '裡邊', '内部', '內部', '里', '裡', '内', '內']
+    .some(ending => compare(view) === compare(ref + ending));
+  if (!inside && compare(view) !== compare(ref)) return null;
+  return { roomId: scene.roomId, fixture: ref, inside, rising: Boolean(step[1]) };
+}
+function localPeerFixtureParts(raw) {
+  if (typeof raw !== 'string' || raw.length > 1400 || !localStructuralPeerSequenceDomain(raw)) return null;
+  const last = topLevelPlayerQuotes(raw).at(-1), after = raw.slice(last.close);
+  const boundary = /^[。！？.!?，,；; ]*\n *\n[\n ]*/u.exec(after);
+  const action = boundary && after.slice(boundary[0].length).trimEnd();
+  if (!action || !fixtureApproachFrame.test(action)) return null;
+  return { prefix: raw.slice(0, last.close), action, start: last.close + boundary[0].length };
+}
+
+function localExplicitGazeSpeechParts(raw) {
+  if (typeof raw !== 'string' || raw.length > 1000 || !localStructuralPeerSequenceDomain(raw)) return null;
+  const quotes = topLevelPlayerQuotes(raw), quote = quotes?.[0];
+  if (quotes.length !== 1 || !/^[。！？.!?\s]*$/u.test(raw.slice(quote.close))) return null;
+  const action = raw.slice(0, quote.open).trim();
+  if (!action.startsWith('我') || /[\n\p{Cf}]/u.test(action)) return null;
+  const clauses = action.replace(/[，,。！!；;]$/u,'').split(/[，,。；;]/u).map(row=>row.trim());
+  const ref = namedPeerTurn.exec(gestureBare(clauses.at(-1)))?.[1].trim();
+  return ref && !peerGaze.test(ref) && safeReference.test(ref) ? {action, ref} : null;
+}
+const observationalPluralLead = /(^|[，,。！？；;]\s*)(?:你们|你們|各位|大家)\s*(?:当时|當時|刚才|剛才|刚刚|剛剛)?(?:好像|似乎|看起来|看起來|听起来|聽起來)?(?:是)?(?:正在|在)?(?=(?:猜|议论|議論|讨论|討論|商量|说|說|聊|想|看|考虑|考慮|琢磨).)/gu;
+const localReportLead = /^([\p{L}·・]{1,24}?)(?:刚才|剛才|刚刚|剛剛|方才|先前|之前)(?:说过|說過|说|說|提到|讲到|講到)[，,]\s*/u;
+const roomToPeerGap = /^我\s*(?:接着|接著|然后|然後|随后|隨後|又|再)?\s*(?:看向|望向|转向|轉向|转头看向|轉頭看向)\s*([\p{L}·・]{1,24})[，,。！!]$/u;
+function localRoomThenPeerParts(raw) {
+  if (typeof raw!=='string' || raw.length>1000 || !localStructuralPeerSequenceDomain(raw)) return null;
+  const [first,last,...other]=topLevelPlayerQuotes(raw);
+  if (!last || other.length || raw.slice(0,first.open).trim() || raw.slice(last.close).trim()) return null;
+  const gap=raw.slice(first.close,last.open), action=gap.trim(), start=first.close+gap.search(/\S/u);
+  const ref=roomToPeerGap.exec(action)?.[1], opening=raw.slice(first.start,first.end);
+  if (!ref || !safeReference.test(ref) || peerGaze.test(ref) || !openSpeechText(opening.replace(observationalPluralLead,'$1我觉得'))) return null;
+  return {first,last,opening,action,start,ref};
+}
+export function localRoomThenPeerGaze(action,scene) {
+  if (!localRoomSpeechScene(scene)) return null;
+  const ref=roomToPeerGap.exec(action)?.[1];
+  const id=ref && !peerGaze.test(ref) && namedLocalReference(ref,scene,true);
+  return id ? [{kind:'person',id,explicit:true}] : null;
+}
+function localRoomThenPeerSequenceSource(raw,scene) {
+  const source=localRoomThenPeerParts(raw);
+  if (!source || !localRoomSpeechScene(scene)
+    || !openSpeechText(source.opening.replace(observationalPluralLead,'$1我觉得'),scene)) return null;
+  const focus=localRoomThenPeerGaze(source.action,scene), target=focus?.[0].id;
+  if (!target) return null;
+  const tail=raw.slice(source.last.start,source.last.end);
+  const report=localReportLead.exec(tail);
+  // Parse a past attributed statement only within the player's current quote.
+  // This affects addressee validation, never who actually spoke or what is true.
+  if (report && !namedLocalReference(report[1],scene,true)) return null;
+  const dialogue=report ? tail.slice(report[0].length) : tail;
+  // A short, unsupported call-out in the middle of a spoken sentence must
+  // not silently inherit the gaze (for example “……，小林，你说呢？”).
+  const alternateCall = dialogue.split(/[。！？；!?;]+/u).some(sentence => {
+    const clauses=sentence.split(/[，,、：:]/u).map(row=>row.trim());
+    return clauses.slice(0,-1).some((clause,index)=>/^\p{Script=Han}{2,5}$/u.test(clause)
+      && /^(?:你|您|请|請|麻烦|麻煩|拜托|拜託)/u.test(clauses[index+1])
+      && !neutralLead.test(clause) && !/^(?:我|你|您|这|這|那|先|别|別|请|請|不过|不過|确实|確實)/u.test(clause)
+      && namedLocalReference(clause,scene,true)!==target);
+  });
+  if (alternateCall || !localPeerSequenceSpeech(dialogue,scene,target,LOCAL_EXPLICIT_GAZE_SPEECH_VERSION)) return null;
+  const version=LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION;
+  return {version,anchor:localComposedDialogueAnchor(version),roomId:scene.roomId,parts:[
+    {kind:'speech',start:source.first.start,end:source.first.end,text:source.opening,speechScope:'room'},
+    {kind:'transition',start:source.start,end:source.start+source.action.length,action:source.action,focus},
+    {kind:'speech',start:source.last.start,end:source.last.end,text:tail,targetId:target},
+  ]};
+}
+
+const pocketSpot = /^(?:衣袋|口袋|胸袋)$/u;
+const carriedGazeFrame = /^我\s*(?:又|再|随后|隨後|接着|接著)?\s*(?:看了看|看了一眼|看向|望向|望了望|瞥了一眼|瞧了瞧)\s*([\p{L}·・]{1,24}?)(?:的)?(衣袋|口袋|胸袋|发侧|髮側|发间|髮間|颈间|頸間|胸前|袖口|袖上|腰间|腰間|手中|手里|手裡)(?:里|裡|中|上|边|邊|处|處)?的(?:露出(?:来|來)?的|可见的|可見的)?([\p{Script=Han}]{1,18})[，,。！!]$/u;
+const visiblyAbsent = /(?:没|沒|未|没有|沒有|看不见|看不見|不可见|不可見|不见|不見|遮住|挡住|擋住|藏着|藏著|藏有|藏了|塞着|塞著|藏在|收在|遮挡|遮擋)/u;
+const visibleClassifier='(?:[一两兩三几个幾個数數][只支枝朵条條根枚顶頂把个個件本串对對片])?';
+function appearanceExposes(appearance,spot,item) {
+  if (typeof appearance!=='string') return false;
+  const at = spot+'(?:处|處|边|邊|口部|口)?';
+  const relation = pocketSpot.test(spot) ? '(?:露出|可见|可見|显露|顯露|探出)' : '(?:有|别着|別著|戴着|戴著|挂着|掛著|系着|繫著|佩着|佩著|握着|握著|拿着|拿著|露出|可见|可見)';
+  const match = new RegExp(at+relation+visibleClassifier+item+'(?=[、，,。；;！!？?与與和及]|$)','u');
+  return appearance.split(/[、，,。；;！!？?]/u).some(clause=>!visiblyAbsent.test(clause) && match.test(clause));
+}
+export function localCarriedGazeFocus(action,scene) {
+  if (!localRoomSpeechScene(scene)) return null;
+  const parsed=carriedGazeFrame.exec(action);
+  if (!parsed) return null;
+  const [,ref,spot,item]=parsed, owner=namedLocalReference(ref,scene,true);
+  const appearance=owner && scene.nearby.find(row=>row.id===owner)?.appearance;
+  return appearanceExposes(appearance,spot,item) ? [{kind:'visible-carried-prop',carrierId:owner,spot,item}] : null;
+}
+const carriedCommentPredicate = /(?:确实|確實|通常|大概|多半|一般|自然|似乎|好像|也许|也許|看起来|看起來|听起来|聽起來|看上去|取决于|取決於|像是|会变|會變|变成|變成|就会|就會|是|不是|不同|不一样|不一樣|差别|差別|更明显|更明顯)/u;
+const inlineComparison = /(?:不(?:太|很|大|完全)?一[样樣]|不(?:太|很|大|完全)?相同|有(?:些|点|點)?不[同一]|有(?:些|点|點)?差(?:别|別|异|異)|(?:明白|知道|懂)了|没关系|沒關係)/u;
+function publicCarriedComment(text,scene,inline=false) {
+  if (typeof text!=='string' || /[<>「」『』“”"：:\p{Cc}\p{Cf}]/u.test(text) || firstPersonAddress.test(text)
+    || /(?:对|對|朝|向|问(?:问)?|問(?:問)?|请|請|喊|叫|找|跟)(?:着|著)?(?:隔壁|邻室|鄰室|门外|門外|窗外|外面|楼上|樓上|楼下|樓下|远处|遠處)/u.test(text)) return false;
+  if (openSpeechText(text,scene)) return true;
+  const sentences=text.split(/[。！？!?；;]/u).map(row=>row.trim()).filter(Boolean);
+  return sentences.length>0 && sentences.every(sentence=>{
+    const clauses=sentence.split(/[，,、]/u).map(row=>row.trim());
+    const hypothesis=/^(?:如果|假如|要是|若|倘若)/u.test(clauses[0]);
+    return (!hypothesis || clauses.length>=2) && (hypothesis ? clauses.slice(1) : clauses).some(clause=>carriedCommentPredicate.test(clause) || inline && inlineComparison.test(clause))
+      && clauses.every(clause=>clause && !remoteGroupVocative.test(clause) && !groupVocative.test(clause)
+        && !openQuoteAttribution.test(clause) && !reporting.test(clause) && (!notCurrent.test(clause) || clause===clauses[0] && hypothesis)
+        && !/^(?:门外|門外|隔壁|远处|遠處|楼上|樓上|楼下|樓下)(?:的|各位|有人)|^(?:我)?(?:代|替)(?:她|他|别人|別人)|^(?:请|請|劳驾|勞駕|麻烦|麻煩|拜托|拜託)|^(?:\p{L}{2,12})(?:刚才|剛才|方才|曾经|曾經|昨天)(?:说|說|问|問)$/u.test(clause)
+        && !(scene && (localQuotedRecipients(clause,scene).length || matching(clause,scene).length))
+        && (!/^\p{Script=Han}{2,5}$/u.test(clause) || neutralLead.test(clause) || /^(?:我|是|不|没|沒|会|會|若|如果|假如|要是|就|确实|確實|也|结果|結果)/u.test(clause)));
+  });
+}
+function localCarriedGazeSpeechParts(raw) {
+  if (typeof raw!=='string' || raw.length>1000 || !localStructuralPeerSequenceDomain(raw)) return null;
+  const [first,last,...other]=topLevelPlayerQuotes(raw);
+  if (!last || other.length || raw.slice(0,first.open).trim() || raw.slice(last.close).trim()) return null;
+  const gap=raw.slice(first.close,last.open), action=gap.trim();
+  if (!carriedGazeFrame.test(action)) return null;
+  return {action,start:first.close+gap.search(/\S/u),quotes:[first,last]};
+}
+function localCarriedGazeSpeechSource(raw,scene) {
+  const source=localCarriedGazeSpeechParts(raw), focus=source && localCarriedGazeFocus(source.action,scene);
+  if (!focus) return null;
+  const speech=source.quotes.map(({start,end})=>({kind:'speech',start,end,text:raw.slice(start,end),speechScope:'room'}));
+  if (!speech.every(({text})=>publicCarriedComment(text,scene))) return null;
+  const version=LOCAL_CARRIED_GAZE_SEQUENCE_VERSION;
+  return {version,anchor:localComposedDialogueAnchor(version),roomId:scene.roomId,parts:[speech[0],
+    {kind:'transition',start:source.start,end:source.start+source.action.length,action:source.action,focus},speech[1]]};
+}
+
+const audibleOwnSaid = /^\s*[，,。；;]?\s*我\s*(?:(?:又|再|继续|繼續|接着|接著|随后|隨後|然后|然後|轻声|輕聲|低声|低聲|小声|小聲|平静地?|平靜地?|慢慢地?|缓缓地?|緩緩地?|简单地?|簡單地?)\s*){0,2}(?:开口(?:说(?:道)?|說(?:道)?)?|開口(?:说(?:道)?|說(?:道)?)?|说(?:道)?|說(?:道)?|补充(?:道|说)?|補充(?:道|說)?)\s*[，,：:。；;]?\s*$/u;
+function localInlineSaidParts(raw) {
+  if (typeof raw!=='string' || raw.length>1000 || !localStructuralPeerSequenceDomain(raw)) return null;
+  const [first,last,...other]=topLevelPlayerQuotes(raw);
+  if (!last || other.length || raw.slice(0,first.open).trim() || !/^[。.!！\s]*$/u.test(raw.slice(last.close))
+    || !audibleOwnSaid.test(raw.slice(first.close,last.open))) return null;
+  return [first,last].map(({start,end})=>({kind:'speech',start,end,text:raw.slice(start,end),speechScope:'room'}));
+}
+function localInlineSaidSequenceSource(raw,scene) {
+  const parts=localInlineSaidParts(raw);
+  if (!parts || !localRoomSpeechScene(scene) || !parts.every(({text})=>publicCarriedComment(text,scene,true))) return null;
+  const version=LOCAL_INLINE_SAID_SEQUENCE_VERSION;
+  // The attribution establishes audibility but never becomes a gesture,
+  // a synthetic pause, a distance promise, or a separate utterance.
+  return {version,anchor:localComposedDialogueAnchor(version),roomId:scene.roomId,parts};
+}
+
+function explicitGazeSpeechSource(raw,scene,version) {
+  const source = localExplicitGazeSpeechParts(raw);
+  if (!source || !sameRoomSequence(scene) || !Array.isArray(scene.nearby)) return null;
+  const target = namedLocalReference(source.ref,scene,true);
+  if (!target) return null;
+  const frame=localPeerSequenceGesture(source.action,scene,target,version);
+  const last=frame?.focus.at(-1);
+  if (last?.kind!=='person' || last.id!==target || !last.explicit
+    || frame.focus.slice(0,-1).some(row=>!['stationary','threshold','room','item','fixture','area'].includes(row.kind))) return null;
+  // Action framing determines who receives the line. Conditional, reported
+  // or negative subject matter inside the spoken quote is never an action.
+  return localStationaryQuotedSequence(raw,scene,version,target);
+}
+
+function localHeardEchoParts(raw) {
+  return localStructuralPeerSequenceDomain(raw) ? heardEchoParts(raw,topLevelPlayerQuotes(raw)) : null;
+}
+export function localHeardEchoContext(state,player,raw,{scene,targetIds},audible) {
+  const source=localHeardEchoParts(raw);
+  if (!source || !sameRoomSequence(scene)) return {};
+  const peer=namedLocalReference(source.ref,scene,true);
+  const heard=peer && freshHeardStatement(state,player,audible);
+  if (!heard || (targetIds[peer] ?? peer)!==heard.speakerId || !echoMatchesSpeech(source.excerpt,heard.text)) return {};
+  return {heardEcho:{speakerId:peer,excerpt:source.excerpt}};
+}
+function heardEchoSpeechSource(raw,scene) {
+  const source=localHeardEchoParts(raw);
+  if (!source || !sameRoomSequence(scene) || !Array.isArray(scene.nearby)) return null;
+  const target=namedLocalReference(source.ref,scene,true), version=LOCAL_HEARD_ECHO_SEQUENCE_VERSION;
+  if (!target || scene.heardEcho?.speakerId!==target || scene.heardEcho.excerpt!==source.excerpt) return null;
+  const gesture=localPeerSequenceGesture(source.action,scene,target,version);
+  if (!gesture?.focus.some(row=>row.kind==='person' && row.id===target && row.explicit)) return null;
+  const parts=source.quotes.map(({start,end})=>({kind:'speech',start,end,text:raw.slice(start,end),targetId:target}));
+  if (!parts.every(part=>localPeerSequenceSpeech(part.text,scene,target,version))) return null;
+  parts.push({kind:'transition',start:source.start,end:source.start+source.action.length,action:source.action,...gesture});
+  return {version,anchor:localComposedDialogueAnchor(version),roomId:scene.roomId,targetId:target,parts};
+}
+
+export function localPeerSequenceSource(raw, scene, version = LOCAL_PEER_SEQUENCE_VERSION) {
+  if (version === LOCAL_HEARD_ECHO_SEQUENCE_VERSION) return heardEchoSpeechSource(raw,scene);
+  if (isNamedGazeDialogueSequence(version)) return explicitGazeSpeechSource(raw,scene,version);
+  const peer = scene?.replyPeer;
+  if (version === LOCAL_PEER_FIXTURE_SEQUENCE_VERSION) {
+    const parts = localPeerFixtureParts(raw), physical = parts && localFixtureApproach(parts.action, scene);
+    const dialogue = physical && localPeerSequenceSource(parts.prefix, scene, LOCAL_STRUCTURAL_PEER_SEQUENCE_VERSION);
+    return dialogue ? { ...dialogue, version, anchor:localComposedDialogueAnchor(version),
+      fixtureApproach:{ action:parts.action, start:parts.start, end:parts.start + parts.action.length, ...physical } } : null;
+  }
+  return isLocalPeerDialogueSequence(version) && localComposedDialogueDomain(raw, version) && typeof peer === 'string' && peerScene(scene, peer)
+    ? localStationaryQuotedSequence(raw, scene, version, peer) : null;
+}
+function localStationaryQuotedSequence(raw, scene, version, peer) {
+  const quotes = topLevelPlayerQuotes(raw), structural = isStructuralPeerDialogueSequence(version);
+  if (!structural && !/^[。！!.\s]*$/u.test(raw.slice(quotes.at(-1).close))) return null;
+  const parts = []; let offset = 0, prelude;
+  const transition = (limit, trailing = false) => {
+    const gap = raw.slice(offset, limit), lead = structural && offset
+      ? gap.match(/^[。！？.!?，,；;\s]*/u)[0].length : Math.max(0, gap.search(/\S/u));
+    const action = gap.slice(lead).trim();
+    if (!action) return true;
+    const proof = structural ? localPeerSequenceGesture(action, scene, peer, version) : localStationaryQuoteGesture(action, scene, peer, version);
+    if (!proof) return false;
+    const at = offset + lead, part = { kind: 'transition', start: at, end: at + action.length, action, ...proof };
+    if (parts.length || trailing) parts.push(part); else prelude = part;
+    return true;
+  };
+  for (const { open, start, end, close } of quotes) {
+    const text = raw.slice(start, end);
+    if (!(peer ? localPeerSequenceSpeech(text, scene, peer, version) : salutationSpeech(text, scene, !parts.length)) || !transition(open)) return null;
+    parts.push({ kind: 'speech', start, end, text, ...(peer ? { targetId: peer } : { speechScope: 'room' }) });
+    offset = close;
+  }
+  if (structural && !transition(raw.length, true)) return null;
+  // Only an independently resolved external gaze/turn may disambiguate
+  // competing pending requests. The utterance never establishes that anchor.
+  if (version === LOCAL_NAMED_ACTIVE_ASK_SEQUENCE_VERSION
+    && ![prelude, ...parts].some(part => part?.focus?.some(site => site.kind === 'person' && site.id === peer && site.explicit))) return null;
+  return { version, anchor: localComposedDialogueAnchor(version), roomId: scene.roomId,
+    ...(peer ? { targetId: peer } : {}), ...(prelude ? { prelude } : {}), parts };
 }
 
 export const OBSERVED_ORIENTATION_ANCHOR = 'same-peer-observed-orientation';
@@ -803,7 +1520,7 @@ const agreementLookFrame = /^我(?:(?:就|便|又|再|转头|轉頭|回头|回�
 const agreementWaitFrame = /^(?:我(?:就|仍|还|還|继续|繼續)?)?(?:站在附近|站在原地|留在原地|待在原地|留在这里|留在這裡|在这里|在這裡|就在这儿|就在這兒|在原地)(?:先|就|稍)?(?:等一等|等一下|等等|等)([\p{L}·・]{2,20}?)(?:一会儿?|一會兒?|一下|片刻)?[。！!]$/u;
 const previousWaitProposal = /^(?:那(?:么|麼|就)?[，,]?\s*)?(?:我们|我們|咱们|咱們)(?:就|先)?(?:在)?(?:这里|這裡|这儿|這兒|原地)(?:就|先)?(?:稍)?等(?:等|一等|一下|片刻|一会儿?|一會兒?|(?:她|他)一会儿?|(?:她|他)一會兒?)?(?:[，,]\s*|\s*)(?:如何|怎么样|怎麼樣|好不好|好吗|好嗎|可以吗|可以嗎|吧)[。！!？?]$/u;
 
-export const ordinaryLocalAmbientStepTypes = version => version===1 ? ['look','act','wait'] : version===2 ? ['act','look','wait'] : [];
+export const ordinaryLocalAmbientStepTypes = version => version===1 ? ['look','act','wait'] : version===2 ? ['act','look','wait'] : [5,8,9].includes(version) ? ['act'] : version===6 ? ['wait','act'] : version===7 ? ['wait'] : [];
 function agreementQuote(raw) {
   const q=typeof raw==='string' && raw.length<=400 && strictQuoteRange(raw);
   const text=q && raw.slice(q.start,q.end);
@@ -852,7 +1569,7 @@ function localComposedAmbientSource(raw,scene) {
 }
 
 export function localAmbientPlanSpans(proof,steps,version) {
-  if ([3,4].includes(version)) return proof?.length===steps.length && proof.every((row,i)=>row.text===steps[i].text);
+  if ([3,4,5,6,7,8,9].includes(version)) return proof?.length===steps.length && proof.every((row,i)=>row.text===steps[i].text);
   return proof && steps.length===3 && (version===2
     ? steps[0].text===proof.quote && [proof.look,proof.lookWithSeparator].includes(steps[1].text) && steps[2].text===proof.wait
     : steps[0].text===proof.look && steps[1].text===proof.quote && steps[2].text===proof.wait);
@@ -947,8 +1664,171 @@ export function recentOpenWaitQuestion(state,player,audible) {
     && state.agentAutonomy?.decisions?.some(item=>item.actorId===row.speakerId && item.accepted===true && item.operation?.type==='speak'
       && item.sceneBeat===beat.beat && item.sceneRevision===state.revision && item.at===row.occurredAt));
 }
-export const localAmbientSpeechDomain = (raw,version=1) => Boolean(version===1?localAmbientTurnParts(raw):version===2?localAgreementParts(raw):version===3?localComposedAmbientSource(raw):version===4?localOpenOrientationSource(raw):null);
+// Own, present audible words, with at most a small independent motion
+// preface. Neither gaze nor calling proves reachability or any listener.
+const openCall = /^(?:(?:喂|请问|請問)[，,！!、\s]*)*(?:(?:这(?:里|儿|边)|這(?:裡|兒|邊)|附近|外面|门外|門外)\s*)?(?:(?:有(?:没有|沒有)?人|有没有谁|有沒有誰|有谁|有誰|谁|誰)(?:在(?:这里|這裡|这儿|這兒|附近|外面|那儿|那兒)?|能(?:(?:听到|聽到|听见|聽見)(?:我(?:说话|說話|的声音|的聲音)?)?|过来|過來|来一下|來一下|帮(?:个)?忙|幫(?:個)?忙|回应|回應|应一声|應一聲))?(?:吗|嗎|么|麼|呢)?|能(?:听见|聽见|听到|聽到)我(?:说话|說話|的声音|的聲音)?[吗嗎么麼])\s*[？?]/u;
+const callGesture = /^(?:收回手|把手收回(?:来|來)?|缩回手|縮回手|放下手|垂下手|抬起手|抬手|挥了挥手|揮了揮手|挥手|揮手|抬起头|抬起頭|抬头|抬頭|深吸(?:了)?一口气|深吸(?:了)?一口氣)$/u;
+const callGaze = /^(?:转头|轉頭|抬头|抬頭|回头|回頭)?(?:看向|望向|瞥向|转向|轉向|面向|朝向)([^，,。！？；;：:\n]{1,40})$/u;
+const callVoice = /^(?:(?:提高(?:了)?(?:声音|聲音|嗓音|音量)|放大(?:了)?(?:声音|聲音|音量)|扯开嗓子|扯開嗓子|大声|大聲|高声|高聲|扬声|揚聲|出声|出聲|开口|開口)\s*)?(?:(?:朝|向)\s*([^，,。！？；;：:\n]{1,40}?)\s*(?:大声|大聲|高声|高聲|扬声|揚聲)?)?(?:喊(?:道|了(?:一)?声|了(?:一)?聲)?|呼喊(?:道)?|呼叫(?:道)?|呼唤(?:道)?|呼喚(?:道)?|叫(?:道|了(?:一)?声|了(?:一)?聲)|(?:说|說|问|問)(?:道)?)[：:]\s*$/u;
+function localCallDirection(reference,scene) {
+  const label=reference.trim().replace(/(?:的)?(?:方向|那边|那邊)$/u,'');
+  if (!safeReference.test(label) || referenceContainsEnactment.test(label)) return false;
+  return !scene || /^(?:四周|周围|周圍|外面|门口|門口|门外|門外|牢门|牢門|门边|門邊)$/u.test(label)
+    || label===scene.location || Boolean(ambientEdge(label,scene));
+}
+export function ownLocalCallCandidate(raw,scene) {
+  if (typeof raw!=='string' || raw.length>1600 || /[<>\p{Cc}\p{Cf}]/u.test(raw)
+    || scene && !sameRoomSequence(scene)) return null;
+  const spans=topLevelPlayerQuotes(raw), q=spans?.[0];
+  if (spans?.length!==1 || !q.open || !/^[。！.!\s]*$/u.test(raw.slice(q.close))) return null;
+  const utterance=raw.slice(q.start,q.end), call=openCall.exec(utterance.trimStart());
+  if (!call || utterance.length>1400) return null;
+  // A public opening does not absorb a following separately addressed line.
+  // Names in reports and self-identification do not bind a listener.
+  const tail=utterance.trimStart().slice(call[0].length);
+  const people=scene ? [...(scene.nearby ?? []), ...(scene.readable ?? []).flatMap(row => {
+    const id=/^profile:([a-z0-9-]+)$/u.exec(row?.id)?.[1], label=/^(.{2,40})的已知人物记录$/u.exec(row?.name)?.[1];
+    return id && label ? [{id,label}] : [];
+  })] : [];
+  if (tail.split(/[。！？!?；;]+/u).some(value=>{
+    const line=value.trim();
+    return secondPerson.test(line) || localQuotedRecipients(line,{nearby:people}).length>0
+      || /^\p{L}{1,12}[，,：:]\s*(?:你|您)(?!们|們)/u.test(line);
+  })) return null;
+  const prefix=raw.slice(0,q.open).trim();
+  const first=/^我\s*/u.exec(prefix);
+  if (!first) return null;
+  const clauses=prefix.slice(first[0].length).split(/[，,]/u).map(clause=>clause.trim());
+  const voice=callVoice.exec(clauses.pop());
+  if (!voice || voice[1] && !localCallDirection(voice[1],scene) || clauses.length>2) return null;
+  for (const [index,clause] of clauses.entries()) {
+    const gaze=callGaze.exec(clause);
+    if (!(callGesture.test(clause) || index===clauses.length-1 && gaze && localCallDirection(gaze[1],scene))) return null;
+  }
+  const motionEnd=Math.max(prefix.lastIndexOf('，'),prefix.lastIndexOf(','));
+  return {type:'act',text:raw,performance:{action:motionEnd<0?'':prefix.slice(0,motionEnd)+'。',utterance}};
+}
+const briefWaitHandoff = /(?:过了(?:一会儿?|一會兒?|一小会儿?|一小會兒?|片刻)|(?:一会儿?|一會兒?|片刻|稍顷|稍頃)(?:之后|之後|后|後))[，,。]\s*$/u;
+const briefWait = /^(?:(?:我\s*)?(?:先|再|又|仍|继续|繼續|就|便)?\s*(?:(?:在原地|留在原地|在这里|在這裡|原地|耐心地?|安静地?|安靜地?|静静地?|靜靜地?)\s*){0,2})(?:稍等(?:一下|片刻)?|等(?:待)?(?:了)?(?:一等|一下|片刻|一小?会儿?|一小?會兒?)|稍微等一下|(等(?:待|着|著)?))$/u;
+const waitSeat = /^(?:我\s*)?(?:仍|还|還|继续|繼續)?(?:坐在|坐着待在|坐著待在)\s*([\p{L}\p{M}]{1,16}?)(?:上|上面)$/u;
+const releaseLocalFocus = /^(?:我\s*)?(?:没有再|沒有再|不再|不再继续|不再繼續)(?:盯着|盯著|盯住|一直看着|一直看著|望着|望著|看着|看著)\s*([^，,。！？；;\n]{1,32})$/u;
+function waitRoomQuestionWait(raw, scene) {
+  const handoff = briefWaitHandoff.exec(raw);
+  const clauses = (handoff ? raw.slice(0, handoff.index) : raw).trim().replace(/[。！!.，,]$/u, '').split(/[，,]/u).map(text => text.trim());
+  if (!clauses.length || clauses.length > 3 || !clauses[0].startsWith('我')) return null;
+  const seat = waitSeat.exec(clauses[0])?.[1];
+  if (seat) {
+    if (!/^(?:椅子|座椅|椅|座位|凳子|长椅|長椅|长凳|長凳|沙发|沙發)$/u.test(seat)) return null;
+    if (scene && !roomFixtureReference(seat,scene) && !(/^(?:椅子|座椅|椅|座位)$/u.test(seat) && roomFixtureReference('桌椅',scene))) return null;
+    clauses.shift();
+  }
+  const wait = briefWait.exec(clauses.shift() ?? '');
+  if (!wait || wait[1] && !handoff || clauses.length > 1) return null;
+  if (clauses.length) {
+    const released = releaseLocalFocus.exec(clauses[0])?.[1].trim();
+    if (!released || scene && roomFixtureOccurrences(released,scene)!==1) return null;
+  }
+  // A seat in the authored room does not prove a new seated pose. The step
+  // performs the finite wait, without claiming a new contact or state change.
+  return {type:'wait', text:raw, performance:{action:'我留在原处，稍等片刻。'}};
+}
+function waitRoomQuestionAct(raw,scene) {
+  const quotes = topLevelPlayerQuotes(raw), q = quotes?.[0];
+  if (quotes?.length!==1 || raw.slice(q.close).trim()) return null;
+  const gesture=raw.slice(0,q.open).trim(), focus = composedPeople.exec(gesture)?.[1].trim();
+  if (!focus || !salutationCrowd.test(focus) || scene && !localRoomSpeechScene(scene)) return null;
+  const text = raw.slice(q.start,q.end);
+  if (!/^[^。！？!?；;：:<>「」『』“”"\p{Cc}\p{Cf}]{2,360}[？?]$/u.test(text)
+    || firstPersonAddress.test(text) || notCurrent.test(text)) return null;
+  const clauses = text.slice(0,-1).split(/[，,、]/u).map(clause => clause.trim());
+  if (clauses.some((clause,i) => !clause || remoteGroupVocative.test(clause) || openQuoteAttribution.test(clause) || reporting.test(clause)
+    || scene && localQuotedRecipients(clause,scene).length || clauses.length>1 && i<clauses.length-1
+      && (unknownVocative.test(clause) || /^\p{Script=Han}{2,5}$/u.test(clause)
+        && !/^(?:现在|現在|刚才|剛才|方才|目前|眼下|请问|請問|接下来|接下來)$/u.test(clause)))) return null;
+  return {type:'act',text:raw,performance:{action:gesture,utterance:text}};
+}
+export function localWaitRoomQuestionStep(raw,scene,type) {
+  if (typeof raw!=='string' || raw.length>1400 || /[<>\u0000-\u0009\u000b-\u001f\u007f\p{Cf}]/u.test(raw)
+    || scene && !sameRoomSequence(scene)) return null;
+  return type==='wait' ? waitRoomQuestionWait(raw,scene) : type==='act' ? waitRoomQuestionAct(raw,scene)
+    : waitRoomQuestionWait(raw,scene) || waitRoomQuestionAct(raw,scene);
+}
+function localWaitRoomQuestionSource(raw,scene) {
+  if (typeof raw!=='string' || raw.length>1400 || /[<>\u0000-\u0009\u000b-\u001f\u007f\p{Cf}]/u.test(raw)
+    || scene && (!localRoomSpeechScene(scene) || scene.replyPeer)) return null;
+  const quotes=topLevelPlayerQuotes(raw);
+  if (quotes?.length!==1) return null;
+  const head=raw.slice(0,quotes[0].open), proofs=[];
+  for (const end of head.matchAll(/[。！!.，,]\s*/gu)) {
+    const boundary=end.index+end[0].length;
+    const wait=localWaitRoomQuestionStep(raw.slice(0,boundary).trim(),scene,'wait');
+    const speech=wait && localWaitRoomQuestionStep(raw.slice(boundary).trim(),scene,'act');
+    if (speech) proofs.push([wait,speech]);
+  }
+  return proofs.length===1 ? proofs[0] : null;
+}
+
+const waitNeutralBreath = /^(?:我\s*)?(?:轻轻|輕輕|缓缓|緩緩|慢慢|静静|靜靜|深深地?|轻|輕)?(?:呼出(?:了)?一口气|呼出(?:了)?一口氣|吐出(?:了)?一口气|吐出(?:了)?一口氣|呼了口气|呼了口氣|深吸(?:了)?一口气|深吸(?:了)?一口氣|深呼吸(?:了)?(?:一下|一次)?|缓(?:了)?(?:一)?口气|緩(?:了)?(?:一)?口氣)$/u;
+const waitNeutralStay = /^(?:我\s*)?(?:仍|还|還|先|就)?(?:站在原地|留在原地|待在原地|站在这里|站在這裡|待在这里|待在這裡)$/u;
+const waitNeutralSeatBack = /^(?:我\s*)?(?:仍|还|還|轻轻|輕輕)?(?:(?:背)?靠在|倚着|倚著)\s*([\p{L}\p{M}]{1,16}?)\s*(?:上|上面)?$/u;
+const waitSeatingLabel = /^(?:椅子|椅背|靠背椅|座椅|座位|椅|凳子|长椅|長椅|长凳|長凳|沙发|沙發)(?:的?靠?背)?$/u;
+function localStandaloneWaitSeat(ref, scene) {
+  if (!waitSeatingLabel.test(ref)) return false;
+  if (!scene) return true;
+  const seat = ref === '椅背' ? '椅子' : ref.replace(/(?:的?靠背|的背)$/u, '');
+  return roomFixtureOccurrences(seat,scene)===1 || /^(?:椅子|椅|座椅|座位)$/u.test(seat) && roomFixtureOccurrences('桌椅',scene)===1;
+}
+export function localStandaloneWaitStep(raw,scene) {
+  if (typeof raw!=='string' || raw.length>240 || !/^我\s*/u.test(raw) || /[<>\p{Cc}\p{Cf}]/u.test(raw)
+    || scene && !sameRoomSequence(scene)) return null;
+  const pieces=raw.replace(/[。.!！]$/u,'').split(/[，,；;。]/u).map(piece=>piece.trim());
+  if (!pieces.length || pieces.length>3 || !pieces.every(Boolean) || !briefWait.test(pieces.at(-1))) return null;
+  const seen=new Set();
+  for (const piece of pieces.slice(0,-1)) {
+    const seat=waitSeat.exec(piece)?.[1] ?? waitNeutralSeatBack.exec(piece)?.[1];
+    const kind=waitNeutralBreath.test(piece) ? 'breath' : waitNeutralStay.test(piece) ? 'stay'
+      : seat && localStandaloneWaitSeat(seat,scene) ? 'seat' : undefined;
+    if (!kind || seen.has(kind) || (kind==='seat' && seen.has('stay')) || (kind==='stay' && seen.has('seat'))) return null;
+    seen.add(kind);
+  }
+  // Reuse the wait action; do not derive breathing effects, posture, or
+  // persistence up to any unspecified person or future result.
+  return {type:'wait',text:raw,performance:{action:'我留在原处，稍等片刻。'}};
+}
+
+const guardPause = /^(?:(?:仍然?|还是|還是|继续|繼續|先)\s*)?(?:保持(?:着|著)?(?:刚才的|剛才的|原有的|原来的)?(?:一点|一點)?距离|留在原地|停在原地|站在原地|停住脚步|停住腳步)$/u;
+const guardNoRun = /^(?:没(?:有)?再|沒(?:有)?再|不再)(?:跑(?:开|開|动|動)?|后退|後退|往后退|往後退|靠近|追上去)$/u;
+const guardLook = /^(?:(?:只|再|仍|便|就|抬眼|抬头|抬頭|回头|回頭)\s*)?(?:朝(?:着|著)?(?:刚才|剛才)?的?(?:那边|那邊|那个|那個)?方向(?:看|望)(?:去|了过去|了過去)|(?:看向|望向|看了看|望了望|朝向)\s*(?:刚才的|剛才的|那名|那位|那个|那個)?(?:看守|守卫|守衛)(?:刚才|剛才)?(?:所在的)?(?:方向|那边|那邊)?)$/u;
+const handsVisible = /^(?:(?:还|還|仍|依旧|依舊|继续|繼續)?(?:保持|让|讓)(?:自己(?:的)?|我的)?(?:空着的|空著的)?(?:双手|雙手|两手|兩手)(?:一直|始终|始終)?(?:保持)?(?:可见|可見|露在外面|露出来|露出來)|(?:把|将|將)(?:自己的|我的)?(?:空着的|空著的)?(?:双手|雙手|两手|兩手)(?:摊开|攤開|伸出|张开|張開|摆在身前|擺在身前|放在身前)(?:在身前|露在外面)?)$/u;
+export function guardAftermathVoice(raw,scene,version=8) {
+  if (![8,9].includes(version)) return null;
+  if (typeof raw!=='string' || raw.length>1600 || /[<>\u0000-\u0009\u000b-\u001f\u007f\p{Cf}]/u.test(raw)) return null;
+  if (scene!==undefined && (!sameRoomSequence(scene) || scene.nearby?.length!==0 || !scene.guard?.resolution?.result.success
+    || version===8 && !(scene.guard.protection?.remainingActions>0) || scene.guard.detention)) return null;
+  const spans=topLevelPlayerQuotes(raw),q=spans?.[0];
+  if (spans?.length!==1 || !q.open || !/^[。！.!\s]*$/u.test(raw.slice(q.close))) return null;
+  const prefix=raw.slice(0,q.open).trim(), text=raw.slice(q.start,q.end);
+  if (!prefix.startsWith('我') || !/^\s*[^，。！？：:\s]{1,16}[，,。！？!?.]/u.test(text) && !text.includes('我')
+    || !text.trim() || /[\n「」『』“”"]/u.test(text)) return null;
+  const cells=prefix.slice(1).trim().replace(/[。！!.]$/u,'').split(/[，,]/u).map(part=>part.trim());
+  if (version===9) {
+    const gaze=cells[0]?.replace(/^(?:(?:还|還|仍|一直|继续|繼續))?(?:看着|看著|望着|望著)/u,'看向');
+    return cells.length===2 && guardLook.test(gaze) && handsVisible.test(cells[1])
+      ? {type:'act',text:raw,performance:{action:'我朝刚才的方向望去，让双手露在外面。',utterance:text}} : null;
+  }
+  if (!(cells.length===2 || cells.length===3) || !guardPause.test(cells[0]) || !guardLook.test(cells.at(-1))
+    || cells.length===3 && !guardNoRun.test(cells[1])) return null;
+  return {type:'act',text:raw,performance:{action:'我留在原地，朝刚才的方向望去。',utterance:text}};
+}
+export const localAmbientSpeechDomain = (raw,version=1) => Boolean(version===1?localAmbientTurnParts(raw):version===2?localAgreementParts(raw):version===3?localComposedAmbientSource(raw):version===4?localOpenOrientationSource(raw):version===5?ownLocalCallCandidate(raw):version===6?localWaitRoomQuestionSource(raw):version===7?localStandaloneWaitStep(raw):[8,9].includes(version)?guardAftermathVoice(raw,undefined,version):null);
 export function ordinaryLocalAmbientSpeechSource(raw, scene, version=1) {
+  if ([8,9].includes(version)) { const step=guardAftermathVoice(raw,scene,version); return step ? [step] : null; }
+  if (version===7) { const step=localStandaloneWaitStep(raw,scene); return step ? [step] : null; }
+  if (version===6) return localWaitRoomQuestionSource(raw,scene);
+  if (version===5) {
+    const proof=ownLocalCallCandidate(raw,scene);
+    return proof ? [proof] : null;
+  }
   if (version===4) return localOpenOrientationSource(raw,scene);
   if (version===3) return localComposedAmbientSource(raw,scene);
   if (version===2) {

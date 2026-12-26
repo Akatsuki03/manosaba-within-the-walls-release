@@ -3498,6 +3498,34 @@ export class DomainStore {
     return playerAssemblyOccurrence(this.#db, this.#at(state), ownerId, ref => this.#commit(ref),
       (head, source) => this.#ancestor(head, source));
   }
+  // Project only a broadcast delivered in the latest story turn. Its owner
+  // hearing and full visible speech must both match the committed notice;
+  // a registered plan, speech quotation, unlocked door or passage of time is
+  // not delivery. A load/rewind may retain the turn only via story ancestry.
+  lastCompletedPublicEvent(state, ownerId) {
+    const notice = state.agentWorld?.broadcasts.at(-1);
+    const turnId = state.turnIds.at(-1);
+    if (!notice?.audienceIds.includes(ownerId) || notice.occurredAt > state.worldTime
+      || !turnId || state.caseRuntime?.occupiedBody) return undefined;
+    this.#transaction();
+    const head = this.#at(state);
+    const source = this.#db.prepare(`SELECT a.commit_ref FROM domain_turn_aliases t
+      JOIN domain_actions a ON a.action_ref=t.action_ref WHERE t.turn_ref=? AND a.run_id=?`).get(turnId, head.run_id);
+    if (!source || !this.#ancestor(head.commit_ref, source.commit_ref)) return undefined;
+    const hearings = this.#db.prepare(`SELECT e.payload,e.payload_hash FROM domain_world_events e
+      JOIN cognition_observations o USING(event_ref,commit_ref)
+      WHERE e.commit_ref=? AND e.kind='statement' AND o.owner_id=? AND o.channel='hearing'
+        AND o.text=? AND o.occurred_at=? AND o.learned_at<=? LIMIT 2`)
+      .all(source.commit_ref, ownerId, notice.text, notice.occurredAt, state.worldTime);
+    if (hearings.length !== 1 || hash(hearings[0].payload) !== hearings[0].payload_hash) return undefined;
+    const event = parse(hearings[0].payload);
+    if (event.speakerId !== 'warden' || event.delivery !== 'speech' || event.text !== notice.text
+      || !event.audienceIds?.includes(ownerId)) return undefined;
+    const entry = state.entries.findLast(row => row.id === event.sourceEntryRef);
+    if (entry?.observationKey !== notice.id || entry.delivery !== event.delivery || entry.speakerId !== event.speakerId
+      || entry.text !== event.text || entry.occurredAt !== notice.occurredAt || !entry.audienceIds?.includes(ownerId)) return undefined;
+    return { version: 1, kind: 'broadcast' };
+  }
   hiddenSupplyChoice(state, jobId) {
     if (state?.agentRuntimeRevision !== EVENT_DIRECTOR_RUNTIME_REVISION) return null;
     return captureHiddenSupplyChoice(this.#db, this.#at(state), state, jobId, ref => this.#commit(ref),

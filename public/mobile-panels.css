@@ -1,0 +1,120 @@
+/* Dedicated mobile panels. Shell placement and story scrolling are owned elsewhere. */
+@media (max-width:720px), (max-width:1024px) and (max-height:540px), (max-width:1280px) and (pointer:coarse) {
+  :is(#saves-dialog, #save-confirm-dialog, #history-dialog, #dice-dialog, #guard-rules-dialog, #case-execution-dialog) {
+    --panel-top: max(8px, env(safe-area-inset-top));
+    --panel-right: max(8px, env(safe-area-inset-right));
+    --panel-bottom: max(8px, env(safe-area-inset-bottom));
+    --panel-left: max(8px, env(safe-area-inset-left));
+    position: fixed;
+    inset: var(--panel-top) var(--panel-right) var(--panel-bottom) var(--panel-left);
+    max-width: calc(var(--pane-width, 100%) - var(--panel-left) - var(--panel-right));
+    max-height: calc(var(--pane-height, 100dvh) - var(--panel-top) - var(--panel-bottom));
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+  }
+  :is(#saves-dialog, #save-confirm-dialog, #history-dialog, #dice-dialog, #guard-rules-dialog, #case-execution-dialog,
+    #phone-ballot, #phone-execution, .trial-testimony, .testimony-reference) [hidden],
+  :is(.trial-testimony, .testimony-reference, #phone-ballot, #phone-execution)[hidden] { display: none !important; }
+  :is(#saves-dialog, #save-confirm-dialog, #history-dialog, #dice-dialog, #guard-rules-dialog,
+    #case-execution-dialog, #phone-ballot, #phone-execution, .trial-testimony, .testimony-reference) :is(button, summary),
+  #log button.testimony-transcript-target { min-height: 44px; min-width: 44px; touch-action: manipulation; }
+
+  /* One vertical scroller: the complete grid and its later actions share the same flow. */
+  #saves-dialog { width: min(100%, 900px); height: fit-content; }
+  #saves-dialog .saveload-header { align-items: flex-start; gap: 8px; padding: 8px; }
+  #saves-dialog .saveload-title-wrap { min-width: 0; gap: 4px 8px; }
+  #saveload-title-img { width: 95px; height: 44px; margin: 0; }
+  #saves-dialog .saveload-mode-tabs { margin: 0; flex-wrap: wrap; }
+  #saves-dialog .saveload-mode-tabs button { font-size: 16px; padding-inline: 8px; }
+  :is(#saves-dialog, #history-dialog) :is(#close-saves, #history-close) { width: 58px; height: 48px; margin: 0; }
+  #saves-dialog .saves { overflow-y: auto; overscroll-behavior: contain; padding: 12px; scroll-padding-block: 8px; }
+  #saves-dialog .save-grid { flex: none; min-height: 0; max-height: none; overflow: visible; }
+  #saves-dialog .saveload-save-controls { flex-wrap: wrap; justify-content: flex-start; max-width: 100%; }
+  #saves-dialog #save-custom-name { flex: 1 1 14em; min-width: 0; }
+  #saves-dialog .saveload-primary-btn { min-width: 44px; }
+  #saves-dialog :is(button, input, .slot-label, .slot-title, .saveload-current-summary strong),
+  #saves-dialog .saves p, #save-confirm-dialog :is(p, input, label, button), #guard-rules-dialog :is(p, button) {
+    font-size: 16px; overflow-wrap: anywhere;
+  }
+  /* The shared native-dialog copy rule has multiple ID exclusions. */
+  #saves-dialog .saves p, #save-confirm-dialog p, #guard-rules-dialog p { font-size: 16px !important; }
+  #saves-dialog #save-custom-name, #save-confirm-dialog #save-rename-name { min-height: 44px; }
+  #saves-dialog .slot-label { white-space: normal; overflow: visible; }
+  #saves-dialog .slot-preview { gap: 2px; padding: 4px 6px; }
+  #saves-dialog .saveload-legacy-controls { justify-content: flex-start; }
+  :is(#save-confirm-dialog, #guard-rules-dialog) { height: fit-content; overflow-y: auto; padding: 14px; }
+  #save-confirm-dialog #save-rename-name { min-width: 0; width: 100%; }
+  :is(#save-confirm-dialog, #guard-rules-dialog) .dialog-actions { flex-wrap: wrap; gap: 8px; }
+
+  #history-dialog { width: min(100%, 1100px); height: min(100dvh, 850px); }
+  #history-dialog .history-header { min-height: 0; flex: none; padding: 6px 8px; gap: 8px; }
+  #history-dialog .history-title-art { width: clamp(48px, 15vw, 95px); height: 48px; }
+  #history-dialog .history-title-copy { min-width: 0; overflow-wrap: anywhere; }
+  #history-dialog .history-title-copy p { display: none; }
+  #history-dialog #history-close { margin-inline-start: auto; }
+  #history-dialog .history-layout { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  #history-dialog .history-sidebar { border-right: 0; border-bottom: 1px solid #d5acc42e; }
+  #history-dialog :is(.history-sidebar-heading, .history-sidebar-note) { display: none; }
+  #history-dialog #history-days { display: flex; gap: 8px; overflow-x: auto; padding: 6px 12px; }
+  #history-dialog .history-day-button { flex: 0 0 auto; width: auto; margin: 0; padding: 4px 10px; gap: 0; }
+  #history-dialog .history-day-content { min-height: 0; padding: 12px; }
+  #history-dialog :is(.history-digest, .history-moment-body) { padding-inline: 10px; }
+  #history-dialog .history-moment { grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
+  #history-dialog :is(.history-day-content p, .history-speaker, .history-jump, .history-moment-body h5) { font-size: 16px; }
+  #history-dialog .history-footer { flex: none; padding: 6px 12px; }
+  #history-dialog .history-footer > span:first-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+  #dice-dialog { width: min(100%, 650px); height: fit-content; padding: 8px; scroll-padding-block: 10px; }
+  #dice-dialog .dice-frame { padding: 14px 12px; }
+  #dice-dialog #dice-roll { width: clamp(72px, 28dvh, 170px); }
+  #dice-dialog .dice-face { font-size: clamp(26px, 8dvh, 54px); }
+  #dice-dialog :is(.dice-options, .dice-recovery, .dice-exits) { gap: 8px; margin-block: 8px; }
+  #dice-dialog button:not(.dice-orb) { min-height: 44px; font-size: 16px; }
+  #dice-dialog :is(.dice-help, .dice-details, .dice-roll-hint, .dice-surrender p, .dice-surrender label, textarea, .dice-breakdown, .dice-status) { font-size: 16px; }
+  #dice-dialog :is(.dice-recovery, .dice-exits) button { font-size: 16px !important; }
+
+  /* The highlighted phrase and full response remain readable before a tap commits the draft choice. */
+  .testimony-reference summary { font-size: 16px; line-height: 44px; }
+  .testimony-reference [id$="reference-passages"] { max-height: 34dvh; overflow-y: auto; }
+  .testimony-reference-row .testimony-target, #log button.testimony-transcript-target { font-size: max(16px, 1em); }
+  #log button.testimony-transcript-target { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .trial-testimony .testimony-selection { flex-wrap: wrap; min-width: 0; }
+  :is(.trial-testimony, .testimony-reference) .testimony-speaker,
+  .trial-testimony .testimony-selected-quote {
+    max-width: 100%; font-size: 16px; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  }
+  :is(#game-screen[data-trial-active="true"] .trial-testimony, .trial-testimony) .testimony-actions {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    max-height: max(120px, 32dvh); overflow-y: auto; overscroll-behavior: auto;
+    padding: 4px; gap: 8px;
+  }
+  :is(#game-screen[data-trial-active="true"] .trial-testimony, .trial-testimony)
+    :is(.testimony-action-title, .testimony-action-description, [data-choice-type="Cancel"] .testimony-action-title) {
+    font-size: 16px; line-height: 1.5; max-height: none; overflow: visible; white-space: normal; overflow-wrap: anywhere;
+  }
+  :is(#game-screen[data-trial-active="true"] .trial-testimony, .trial-testimony) button.testimony-action[data-choice-type="Cancel"] { min-height: 44px; }
+  .trial-testimony button.testimony-action:active:not(:disabled) { box-shadow: inset 0 0 0 2px currentColor; }
+
+  /* Candidates are choices only. The separate action remains after the selected target and status. */
+  :is(#phone-ballot, #phone-execution) { min-height: 0; max-height: min(480px, 62dvh); overflow-y: auto; padding: 8px; scroll-padding-block: 8px; }
+  #phone-ballot :is(.phone-ballot-help, .phone-ballot-option, .phone-ballot-selected, .phone-ballot-status, .phone-ballot-confirm),
+  #phone-execution :is(.execution-target-label, li, #execution-message, button) { font-size: 16px; }
+  #phone-ballot .phone-ballot-fieldset { min-inline-size: 0; }
+  #phone-ballot .phone-ballot-option { box-sizing: border-box; min-height: 44px; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; touch-action: manipulation; }
+  #phone-ballot .phone-ballot-option + .phone-ballot-option { margin-top: 8px; }
+  #phone-ballot .phone-ballot-confirm { margin-top: 8px; white-space: normal; }
+  #phone-ballot .phone-ballot-option:focus-within { outline: 2px solid #6b243f; outline-offset: 1px; }
+
+  #case-execution-dialog {
+    width: min(420px, 100%); height: fit-content; aspect-ratio: auto; padding: 12px;
+    overflow-y: auto; border: 1px solid #8a586c; border-radius: 6px;
+    background: #1d151e url("/assets/execution/screen-bg.webp") center / cover;
+  }
+  #case-execution-dialog :is(.execution-phone-art), #case-execution-dialog::after { display: none; }
+  #case-execution-dialog .execution-seal-stage { position: relative; inset: auto; gap: 12px; padding: 8px; }
+  #case-execution-dialog #case-execution-confirm { width: clamp(84px, 42dvh, 246px); touch-action: none; }
+  #case-execution-dialog .execution-seal-instruction:not([hidden]) {
+    display: block; margin: 0; color: #281624; text-align: center; font-size: 16px !important;
+  }
+  #case-execution-dialog #case-execution-cancel:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; font-size: 16px; }
+}

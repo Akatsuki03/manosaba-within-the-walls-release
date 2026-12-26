@@ -1,6 +1,6 @@
 import { localConditionalWaitStep, localConditionalWaitSpeech, LOCAL_CONDITIONAL_WAIT_ACTION } from './player-address-resolution.mjs';
 import { localTravelAttemptStep, localTravelDirectedSpeech, localTravelDirectedStep } from './player-address-resolution.mjs';
-import { LOCAL_POINT_REPLY_ANCHOR, explicitLocalVocative, localAmbientLook, localAmbientSpeech, localAmbientWait, localAgreementPerformance, localComposedAmbientStep, localOpenOrientationStep, ordinaryLocalAmbientStepTypes, localApproachObservation, localPersonApproach, localReadinessApproach, localReadinessWait, localReadinessSpeech, localSearchThanks, localSearchLook, localSearchProposal } from './player-address-resolution.mjs';
+import { LOCAL_POINT_REPLY_ANCHOR, LOCAL_HEARD_ECHO_SEQUENCE_VERSION, LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION, LOCAL_CARRIED_GAZE_SEQUENCE_VERSION, LOCAL_INLINE_SAID_SEQUENCE_VERSION, localComposedDialogueAnchor, isStructuralPeerDialogueSequence, isLocalPeerDialogueSequence, requiresDeliveredPeerDialogueSequence, hasRoomRootCohortDialogueSequence, isLocalComposedDialogueSequence, ORDINARY_DIALOGUE_SEQUENCE_VERSIONS, explicitLocalVocative, localAmbientLook, localAmbientSpeech, localAmbientWait, localAgreementPerformance, localComposedAmbientStep, localOpenOrientationStep, localWaitRoomQuestionStep, localStandaloneWaitStep, ownLocalCallCandidate, guardAftermathVoice, ordinaryLocalAmbientStepTypes, localApproachObservation, localPersonApproach, localReadinessApproach, localReadinessWait, localReadinessSpeech, localSearchThanks, localSearchLook, localSearchProposal } from './player-address-resolution.mjs';
 import { supportsOpenPlayerAction } from './open-player-action.mjs';
 import { PLAYER_PERFORMANCE_SHAPE } from './player-performance-shape.mjs';
 import { assertCommunicationSelection, isCommunicationRuntime, ordinaryAddressRequiresVerbatim } from './communication-selection30.mjs';
@@ -26,6 +26,7 @@ import { analyzeNarrativeStyle } from './narrative-style.mjs';
 import { validateCausalIntent } from '../scenes/causal-scene.mjs';
 import { isAuthoredMagicContext, validAuthoredMagicIntent, assertsAuthoredMagicResult } from './authored-magic-intent.mjs';
 import { validatePoseIntent } from '../case-runtime.mjs';
+import { roomSpeechCompositionPerformance } from './room-speech-composition.mjs';
 
 const packets = new WeakSet();
 // These labels identify only an actual rejected check. Never attach candidate
@@ -231,9 +232,16 @@ function localTravelPerformance(data,slot,player) {
 }
 
 export const isHostBoundPerformance = packet => packet?.data?.localApproachHostPerformanceVersion === 1
-  || packet?.role === 'player_performance' && ([7,8].includes(packet.data?.ordinaryDialogueSequenceVersion) || packet.data?.localConditionalWaitVersion===1 || [1,2].includes(packet.data?.localTravelAttemptVersion) || [1,2,3,4].includes(packet.data?.ordinaryLocalAmbientSpeechVersion) || packet.data?.ordinaryLocalSearchConversationVersion === 1);
+  || packet?.role === 'player_performance' && [1,2].includes(packet?.data?.roomSpeechCompositionVersion)
+  || packet?.role === 'player_performance' && ([7,8].includes(packet.data?.ordinaryDialogueSequenceVersion) || isLocalComposedDialogueSequence(packet.data?.ordinaryDialogueSequenceVersion) || packet.data?.localConditionalWaitVersion===1 || [1,2].includes(packet.data?.localTravelAttemptVersion) || [1,2,3,4,5,6,7,8,9].includes(packet.data?.ordinaryLocalAmbientSpeechVersion) || packet.data?.ordinaryLocalSearchConversationVersion === 1);
 export function hostBoundPerformance(packet, slot) {
-  if ([7,8].includes(packet?.data?.ordinaryDialogueSequenceVersion)) {
+  if ([1,2].includes(packet?.data?.roomSpeechCompositionVersion)) {
+    if (!packets.has(packet)) packet = buildNarrativeContext(packet);
+    const result = roomSpeechCompositionPerformance(packet.data, slot);
+    if (!result) fail('player-performance-player-choice');
+    return validateNarrativeOutput(packet, result);
+  }
+  if ([7,8].includes(packet?.data?.ordinaryDialogueSequenceVersion) || isLocalComposedDialogueSequence(packet?.data?.ordinaryDialogueSequenceVersion)) {
     if (slot!=='performance') fail();
     if (!packets.has(packet)) packet=buildNarrativeContext(packet);
     return validateNarrativeOutput(packet,{action:'',utterance:packet.data.intent.playerText});
@@ -251,7 +259,7 @@ export function hostBoundPerformance(packet, slot) {
     const output=searchPerformance(packet.data,slot);
     return validateNarrativeOutput(packet,output);
   }
-  if (![1,2,3,4].includes(packet?.data?.ordinaryLocalAmbientSpeechVersion)) return localApproachHostPerformance(packet, slot);
+  if (![1,2,3,4,5,6,7,8,9].includes(packet?.data?.ordinaryLocalAmbientSpeechVersion)) return localApproachHostPerformance(packet, slot);
   if (!packets.has(packet)) packet = buildNarrativeContext(packet);
   const { data } = packet;
   const index=['performance','performance:1','performance:2'].indexOf(slot);
@@ -284,10 +292,27 @@ function searchPerformance(data,slot) {
   return {action:'',utterance:source.text};
 }
 function ambientPerformance(data) {
-  if (![1,2,3,4].includes(data.ordinaryLocalAmbientSpeechVersion) || data.ordinaryAddressVersion !== 3 || data.communication !== 'speech'
+  if (![1,2,3,4,5,6,7,8,9].includes(data.ordinaryLocalAmbientSpeechVersion) || data.ordinaryAddressVersion !== 3
+    || data.ordinaryLocalAmbientSpeechVersion !== 7 && data.communication !== 'speech'
     || data.roomGroupSpeechVersion !== undefined || data.statementReaction !== undefined || data.dialogueSequence !== undefined
     || data.localApproachHostPerformanceVersion !== undefined || data.communicationSelection !== null) fail();
   exact(data.intent, ['type','summary']);
+  if (data.ordinaryLocalAmbientSpeechVersion===7) {
+    const proof=localStandaloneWaitStep(data.rawInput,data.scene);
+    if (!proof || data.intent.type!=='wait') fail('player-performance-player-choice');
+    return proof.performance;
+  }
+  if (data.ordinaryLocalAmbientSpeechVersion===6) {
+    const proof=localWaitRoomQuestionStep(data.rawInput,data.scene,data.intent.type);
+    if (proof?.type!==data.intent.type || proof.type==='act' && data.openActionVersion!==1) fail('player-performance-player-choice');
+    return proof.performance;
+  }
+  if ([5,8,9].includes(data.ordinaryLocalAmbientSpeechVersion)) {
+    const proof=data.ordinaryLocalAmbientSpeechVersion===5 ? ownLocalCallCandidate(data.rawInput,data.scene)
+      : guardAftermathVoice(data.rawInput,data.scene,data.ordinaryLocalAmbientSpeechVersion);
+    if (!proof || data.intent.type!==proof.type || data.openActionVersion!==1) fail('player-performance-player-choice');
+    return proof.performance;
+  }
   if (data.ordinaryLocalAmbientSpeechVersion===4) {
     const proof=localOpenOrientationStep(data.rawInput,data.scene);
     if (proof?.type!==data.intent.type || proof.type==='act' && data.openActionVersion!==1) fail('player-performance-player-choice');
@@ -332,6 +357,9 @@ export function buildNarrativeContext(input) {
     ? (input.role === 'player_performance' ? RELATIONSHIP_CONTEXT_BUDGETS.player_performance : RELATIONSHIP_CONTEXT_BUDGETS.narrative)
     : input.role === 'scene_composer' ? 64000 : 48000;
   const packet = freeze(clone(input, maximum));
+  if (Object.hasOwn(packet.data, 'publicSpeechVersion') && (packet.data.publicSpeechVersion !== 1
+    || packet.role !== 'player_performance' || packet.executionRevision?.revisionId !== EVENT_DIRECTOR_RUNTIME_REVISION
+    || packet.data.openActionVersion !== 1 || !chosenPlayerSpeech(packet.data))) fail();
   if (Object.hasOwn(packet.data, 'ordinaryAddressVersion') && (packet.role !== 'player_performance'
     || ![1, 2, 3].includes(packet.data.ordinaryAddressVersion) || packet.executionRevision?.revisionId !== EVENT_DIRECTOR_RUNTIME_REVISION)) fail();
   if (Object.hasOwn(packet.data,'localConditionalWaitVersion')) {
@@ -361,6 +389,8 @@ export function buildNarrativeContext(input) {
     if (data.ordinaryLocalApproachVersion===2) personApproachPerformance(data);
     if (data.ordinaryLocalApproachVersion===3) readinessPerformance(data);
   }
+  if (Object.hasOwn(packet.data, 'roomSpeechCompositionVersion') && (packet.role !== 'player_performance'
+    || packet.executionRevision?.revisionId !== EVENT_DIRECTOR_RUNTIME_REVISION || !roomSpeechCompositionPerformance(packet.data))) fail();
   if (Object.hasOwn(packet.data, 'roomGroupSpeechVersion') || packet.data.intent?.speechScope === 'room') {
     if (packet.role !== 'player_performance' || packet.data.roomGroupSpeechVersion !== 1
       || packet.executionRevision?.revisionId !== EVENT_DIRECTOR_RUNTIME_REVISION || packet.data.ordinaryAddressVersion !== 3
@@ -370,26 +400,44 @@ export function buildNarrativeContext(input) {
   }
   if (Object.hasOwn(packet.data, 'ordinaryDialogueSequenceVersion') || Object.hasOwn(packet.data, 'dialogueSequence')) {
     const data = packet.data;
-    if (packet.role !== 'player_performance' || ![1, 2, 3, 4, 5, 6, 7, 8].includes(data.ordinaryDialogueSequenceVersion) || data.ordinaryAddressVersion !== 3
+    const version = data.ordinaryDialogueSequenceVersion, continuation = isLocalComposedDialogueSequence(version);
+    const open = hasRoomRootCohortDialogueSequence(version), scoped = version === 4 || continuation;
+    const structural = isStructuralPeerDialogueSequence(version);
+    if (packet.role !== 'player_performance' || !ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(version) || data.ordinaryAddressVersion !== 3
       || packet.executionRevision?.revisionId !== EVENT_DIRECTOR_RUNTIME_REVISION || data.communication !== 'speech'
-      || data.intent?.type !== 'conversation' || data.ordinaryDialogueSequenceVersion !== 4 && data.intent.speechScope !== undefined) fail();
-    const version = data.ordinaryDialogueSequenceVersion;
-    const group = version === 4 && data.intent.speechScope === 'room';
+      || data.intent?.type !== 'conversation' || (open ? data.intent.speechScope !== 'room' : !scoped && data.intent.speechScope !== undefined)) fail();
+    const group = scoped && data.intent.speechScope === 'room';
+    if (isLocalPeerDialogueSequence(version) && group
+      || requiresDeliveredPeerDialogueSequence(version) && data.scene?.replyPeer !== data.intent.targetId) fail();
     const proof = exact(data.dialogueSequence, [group ? 'speechScope' : 'targetId', 'roomId', 'spans', ...(version >= 2 ? ['anchor'] : [])]);
     if (proof.targetId !== data.intent.targetId || proof.roomId !== data.scene?.roomId
-      || (version === 4 ? proof.anchor !== 'local-speech-spans' || group && proof.speechScope !== 'room'
+      || (scoped ? proof.anchor !== (continuation ? localComposedDialogueAnchor(version) : 'local-speech-spans')
+        || group && proof.speechScope !== 'room'
         : version === 2 ? proof.anchor !== 'local-gaze-name' : data.scene?.replyPeer !== proof.targetId)
       || [5,7,8].includes(version) && proof.anchor !== 'same-peer-observed-orientation'
        || [7,8].includes(version) && proof.spans?.length!==3
       || version === 6 && (proof.anchor !== LOCAL_POINT_REPLY_ANCHOR || proof.spans?.length !== 3)
        || version === 3 && (proof.anchor !== 'reply-to-current-room' || proof.spans?.length !== 3)
-      || !Array.isArray(proof.spans) || ![3, 5].includes(proof.spans.length)) fail();
+      || !Array.isArray(proof.spans) || !(structural ? [1, 2, 3, 4, 5, 6] : continuation ? [2, 3, 4, 5] : [3, 5]).includes(proof.spans.length)) fail();
     let end = -1;
     for (const [index, part] of proof.spans.entries()) {
       exact(part, ['kind', 'start', 'end']);
-      if (part.kind !== (index % 2 === 0 ? 'speech' : 'transition') || !Number.isSafeInteger(part.start) || !Number.isSafeInteger(part.end)
+      if ((continuation ? !['speech', 'transition'].includes(part.kind) || part.kind === 'transition'
+        && (!index || !structural && index === proof.spans.length - 1 || proof.spans[index - 1].kind !== 'speech')
+        : part.kind !== (index % 2 === 0 ? 'speech' : 'transition')) || !Number.isSafeInteger(part.start) || !Number.isSafeInteger(part.end)
         || part.start <= end || part.end <= part.start || part.end > 1400) fail();
       end = part.end;
+    }
+    if (continuation && !(structural ? [1, 2, 3] : [2, 3]).includes(proof.spans.filter(part => part.kind === 'speech').length)) fail();
+    if ([LOCAL_ROOM_THEN_PEER_SEQUENCE_VERSION,LOCAL_CARRIED_GAZE_SEQUENCE_VERSION].includes(version)
+      && (data.scene.replyPeer!==undefined || proof.spans.map(part=>part.kind).join(',')!=='speech,transition,speech')) fail();
+    if (version===LOCAL_INLINE_SAID_SEQUENCE_VERSION
+      && (data.scene.replyPeer!==undefined || proof.spans.map(part=>part.kind).join(',')!=='speech,speech')) fail();
+    if (version===LOCAL_HEARD_ECHO_SEQUENCE_VERSION) {
+      const heard=exact(data.scene?.heardEcho,['speakerId','excerpt']);
+      if (data.scene.replyPeer!==undefined || heard.speakerId!==data.intent.targetId
+        || typeof heard.excerpt!=='string' || !/^[\p{L}\p{N}]{4,60}$/u.test(heard.excerpt)
+        || proof.spans.map(part=>part.kind).join(',')!=='speech,speech,transition') fail();
     }
     if (proof.spans[0].end - proof.spans[0].start !== data.intent.playerText?.length
       || data.communicationSelection?.text !== data.intent.playerText) fail();
@@ -654,7 +702,7 @@ export function validateNarrativeOutput(packet, output, scope = packet.scope, { 
       if (keys.some(key=>output[key]!==expected[key])) fail('player-performance-player-choice');
       return freeze(clone(expected,12000));
     }
-    if ([1,2,3,4].includes(data.ordinaryLocalAmbientSpeechVersion)) {
+    if ([1,2,3,4,5,6,7,8,9].includes(data.ordinaryLocalAmbientSpeechVersion)) {
       const expected = ambientPerformance(data), keys = Object.keys(expected);
       exact(output, keys, keys, structureRule);
       if (keys.some(key => output[key] !== expected[key])) fail('player-performance-player-choice');
@@ -677,7 +725,14 @@ export function validateNarrativeOutput(packet, output, scope = packet.scope, { 
       if (output.action !== data.rawInput) fail('player-performance-player-choice');
       return freeze(clone(output,12000));
     }
-    if ([1, 2, 3, 4, 5, 6, 7, 8].includes(data.ordinaryDialogueSequenceVersion)) {
+    if ([1,2].includes(data.roomSpeechCompositionVersion)) {
+      const expected = roomSpeechCompositionPerformance(data);
+      if (!expected) fail('player-performance-player-choice');
+      exact(output, Object.keys(expected), Object.keys(expected), structureRule);
+      if (Object.keys(expected).some(key => output[key] !== expected[key])) fail('player-performance-player-choice');
+      return freeze(clone(expected, 12000));
+    }
+    if (ORDINARY_DIALOGUE_SEQUENCE_VERSIONS.includes(data.ordinaryDialogueSequenceVersion)) {
       const v2 = data.ordinaryDialogueSequenceVersion >= 2;
       exact(output, ['action', 'utterance'], v2 ? ['utterance'] : ['action', 'utterance'], structureRule);
       if ((!v2 || Object.hasOwn(output, 'action')) && output.action !== '' || output.utterance !== data.intent.playerText)

@@ -298,6 +298,13 @@ export const SCENE_COMPOSER_INSTRUCTIONS = [
  * It is not a model result: every canonical public event is preserved verbatim
  * in order, and the only narration is a fixed, fact-free handoff. */
 export const HOST_SCENE_HANDOFF = '接下来，该由我决定怎么做了。';
+/** Finalize a sealed round without composing or supplementing any text. */
+export function hostSceneEventsDocument(events) {
+  return validateSceneDocument({
+    blocks: events.map(({ id }) => ({ type: 'event', eventId: id })),
+    stopReason: 'await_player',
+  }, events, { narrationPacingVersion: 3 });
+}
 export function hostSceneDocument(events) {
   return validateSceneDocument({
     blocks: [...events.map(event => ({ type: 'event', eventId: event.id })),

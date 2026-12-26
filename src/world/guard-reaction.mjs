@@ -48,6 +48,23 @@ export const guardDetained = state => guardEnabled(state) && state.guardReaction
 export const guardProtected = state => guardEnabled(state) && state.guardReaction.protection?.remainingActions > 0;
 // A fresh same-room escape observation is direction context, not a new
 // sighting, an audible target, or permission to re-engage the patrol.
+export function currentSameRoomGuardAftermath(state,player,{allowCompletedProtection=false}={}) {
+  const g=state.guardReaction, p=g?.protection, resolution=g?.resolution;
+  const justSpent = allowCompletedProtection && guardEnabled(state) && p?.remainingActions===0
+    && p.endedBy==='two_actions_completed' && state.worldTime>=p.startedAt
+    && state.worldTime-p.startedAt<=REACTION_RULES.protectedActions*REACTION_RULES.maxActionSeconds;
+  if (!(guardProtected(state) || justSpent) || g.pending || g.detention || state.completed || state.caseRuntime?.occupiedBody
+    || !runtimeActive(state,player) || !resolution?.result.success || resolution.encounterId!==p.encounterId
+    || resolution.result.id!==p.resultId || runtimeRoom(state,player)!==p.escapedTo) return false;
+  const at=state.agentActions.findLastIndex(row=>row.type==='guard_dice_resolution');
+  if (at<0 || state.agentActions[at].encounterId!==p.encounterId || state.agentActions[at].optionId!=='evade'
+    || state.agentActions.slice(at+1).some(row=>row.intent?.type==='move' || row.playerIntentPlan?.steps.some(step=>step.intent.type==='move'))) return false;
+  const key=`guard:${p.encounterId}:escaped`;
+  const seen=state.entries.findLast(row=>row.observationKey===key);
+  return Boolean(seen?.delivery==='action' && seen.audienceIds?.includes(player) && seen.occurredAt===p.startedAt
+    && state.caseRuntime?.observations?.some(o=>o.id===key && o.delivery==='action' && o.audienceIds?.includes(player)
+      && o.occurredAt===seen.occurredAt && o.text===seen.text));
+}
 export function guardView(state) {
   const enabled = guardEnabled(state); const g = enabled ? state.guardReaction : null;
   return { version: 1, enabled,

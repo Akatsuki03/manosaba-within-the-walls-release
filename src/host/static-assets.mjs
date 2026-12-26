@@ -42,6 +42,9 @@ staticFiles['/custom-ability-entry.js'] = ['custom-ability-entry.js', 'text/java
 staticFiles['/magic-controls.mjs'] = ['magic-controls.mjs', 'text/javascript; charset=utf-8'];
 staticFiles['/case-item-controls.mjs'] = ['case-item-controls.mjs', 'text/javascript; charset=utf-8'];
 staticFiles['/settings.css'] = ['settings.css', 'text/css; charset=utf-8'];
+staticFiles['/mobile.css'] = ['mobile.css', 'text/css; charset=utf-8'];
+staticFiles['/mobile-panels.css'] = ['mobile-panels.css', 'text/css; charset=utf-8'];
+staticFiles['/mobile-controls.mjs'] = ['mobile-controls.mjs', 'text/javascript; charset=utf-8'];
 staticFiles['/witchbook.js'] = ['witchbook.js', 'text/javascript; charset=utf-8'];
 staticFiles['/witchbook-present.mjs'] = ['witchbook-present.mjs', 'text/javascript; charset=utf-8'];
 staticFiles['/witchbook-map.mjs'] = ['witchbook-map.mjs', 'text/javascript; charset=utf-8'];

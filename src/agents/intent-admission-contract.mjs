@@ -1,7 +1,7 @@
 import { isProxy } from 'node:util/types';
 import { EVENT_DIRECTOR_RUNTIME_REVISION } from '../director/director-event-runtime.mjs';
 import { hasIntentAdmissionRuntime } from '../content/relationship-context-policy.mjs';
-import { recoverNamedGreeting } from './open-player-action.mjs';
+import { recoverNamedGreeting, supportsOpenActionDeferral } from './open-player-action.mjs';
 import { validateIntentPlan } from './player-intent-contract.mjs';
 import { adjudicationPolicy } from '../content/effective-run-boundary.mjs';
 import { requiresInitialBoundaryReview } from '../content/initial-run-policy.mjs';
@@ -59,10 +59,12 @@ export function validateIntentAdmission(candidate, data) {
   if (!hasIntentAdmissionRuntime(data.initialRunPolicy?.source?.executionRevision)) fail('intent-admission-runtime');
   const reviewed = requiresInitialBoundaryReview(adjudicationPolicy(data));
   const locate = field => data.initialRunPolicy.source.executionRevision.revisionId === EVENT_DIRECTOR_RUNTIME_REVISION ? field : undefined;
-  record(candidate, ['type', 'route', 'summary', 'steps', 'activitySelection', ...(reviewed ? ['boundaryReview'] : [])],
+  record(candidate, ['type', 'route', 'summary', 'steps', 'activitySelection', ...(reviewed ? ['boundaryReview'] : []),
+    ...(supportsOpenActionDeferral(data) ? ['deferredText'] : [])],
     ['type', 'route', 'summary', 'steps', 'activitySelection'], locate('envelope'));
   const choice = candidate.activitySelection;
   record(choice, ['kind', 'activity', 'targetHandle', 'scriptSourceRefs', 'criterion', 'reason'], ['kind'], locate('activity'));
+  if (Object.hasOwn(candidate, 'deferredText') && choice.kind !== 'ordinary') fail('intent-admission-choice');
   if (!Array.isArray(candidate.steps) || isProxy(candidate.steps)) fail('intent-admission-steps');
   for (const step of candidate.steps) {
     record(step, ['text', 'intent', 'condition'], undefined, locate('step'));

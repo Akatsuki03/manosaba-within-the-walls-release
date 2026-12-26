@@ -122,6 +122,7 @@ const dbPath = join(dataDir, 'world.sqlite');
  const isolatedReadIngress = llmEdition && creationRuntimeRevision === EVENT_DIRECTOR_RUNTIME_REVISION;
  const ingressKey = isolatedReadIngress ? randomBytes(32).toString('hex') : null;
  const engine = new PrologueEngine(dbPath, { initialExampleId: llmEdition ? 'agent' : 'emma',
+  ...(isolatedReadIngress ? { playerInputVersion: 2 } : {}),
   runtimeRevisionId: CURRENT_RUNTIME_REVISION, creationRuntimeRevisions: { v2Ordinary: creationRuntimeRevision }, directorVersion: 3, materialProseVersion: 2, physicalFactsVersion: 2, postureActionVersion: 1, guardRulesByDefault: customAbilityFixture ? customAbilityFixture.profile === 'ordinary-guarded@1' : true, caseRulesByDefault: true,
   ...(v2CustomAbility ? { v2CustomAbility: EVENT_DIRECTOR_RUNTIME_REVISION } : {}),
   ...(npcManualRecovery ? { npcManualRecoveryVersion: options.npcManualRecoveryVersion } : {}),
@@ -409,16 +410,22 @@ let ingress;
     }
     if (path === '/api/player/avatar') return json(200, engine.updatePlayerAvatar(input));
     if (path === '/api/act') {
-      // Explicit public intent is metadata, not a fifth legacy act DTO field.
+      const structured = input.version === 2;
+      const allowedFields = structured ? ['version', 'requestId', 'expectedGeneration', 'expectedRevision', 'action', 'expression', 'order']
+        : ['requestId', 'text', 'expectedGeneration', 'expectedRevision'];
+      if ((structured && !engine.isAgentExample()) || (!structured && ['action', 'expression', 'order', 'version'].some(key => Object.hasOwn(input, key)))
+        || (structured && Object.keys(input).some(key => !allowedFields.includes(key))))
+        return json(400, { code: 'INVALID_PLAYER_INPUT', error: '请重新选择本次行动或发言。' });
+      // Continuation metadata is never a client-owned request field.
       const parent = req.headers['x-manosaba-new-attempt-of'];
       const recovery = req.headers['x-manosaba-scene-recovery'];
       const agentExample = engine.isAgentExample();
       if (Object.hasOwn(input, 'recoverScene') || (recovery !== undefined && (recovery !== '1' || parent !== undefined
-        || !agentExample || Object.keys(input).some(key => !['requestId', 'text', 'expectedGeneration', 'expectedRevision'].includes(key)))))
+        || !agentExample || Object.keys(input).some(key => !allowedFields.includes(key)))))
         throw Object.assign(new Error('仅能从普通发送入口明确续写当前原请求的旁白。'), { code: 'INVALID_SCENE_RECOVERY' });
       if (Object.hasOwn(input, 'newAttemptOf') || (parent !== undefined && (typeof parent !== 'string'
         || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u.test(parent)
-        || Object.keys(input).some(key => !['requestId', 'text', 'expectedGeneration', 'expectedRevision'].includes(key))
+        || Object.keys(input).some(key => !allowedFields.includes(key))
         || !agentExample))) throw Object.assign(new Error('新尝试必须明确关联当前失败的普通行动。'), { code: 'INVALID_NEW_ATTEMPT' });
       const actionInput = recovery === '1' ? { ...input, recoverScene: true }
         : parent === undefined ? input : { ...input, newAttemptOf: parent };

@@ -120,9 +120,24 @@ dialog.addEventListener('cancel', event => {
 });
 const tabs = document.querySelector('.wb-tabs');
 const itemStrip = $('wb-items');
+const mapWrapper = document.querySelector('.wb-map-wrapper');
+const mapZoom = document.createElement('button');
+mapZoom.type = 'button';
+mapZoom.className = 'wb-map-zoom';
+mapZoom.textContent = '放大地图';
+mapZoom.setAttribute('aria-controls', 'wb-map-canvas');
+mapZoom.setAttribute('aria-pressed', 'false');
+mapZoom.addEventListener('click', () => {
+  const zoomed = mapWrapper.dataset.zoom !== 'true';
+  mapWrapper.dataset.zoom = String(zoomed);
+  mapZoom.setAttribute('aria-pressed', String(zoomed));
+  if (!zoomed) mapWrapper.scrollLeft = 0;
+});
+document.querySelector('.wb-map-caption').append(mapZoom);
+let renderedMapFloor;
 // Translate a vertical mouse wheel into horizontal browsing, never vertical panning.
 itemStrip.addEventListener('wheel', event => {
-  if (event.ctrlKey) return;
+  if (event.ctrlKey || itemStrip.scrollWidth <= itemStrip.clientWidth) return;
   const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
   const unit = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? itemStrip.clientWidth : 1;
   event.preventDefault();
@@ -371,6 +386,7 @@ function render() {
         if (category === 'records') selectedRecordId = item.id;
         const scroll = $('wb-items').scrollLeft;
         render();
+        if (!isActive) document.querySelector(`[data-book-panel="${category}"]`).scrollTop = 0;
         $('wb-items').scrollLeft = scroll;
         $('wb-items').children[i]?.focus({ preventScroll: true });
       });
@@ -388,6 +404,10 @@ function render() {
   }
 
   const floorName = floors.find(([id]) => id === floor)[1];
+  if (renderedMapFloor !== floor) {
+    mapWrapper.scrollLeft = 0;
+    renderedMapFloor = floor;
+  }
   const originalLayout = MAP_LAYOUTS[floor];
   const layout = resolveMapLayout(floor, currentView);
   const extensionWidth = layout.extensionWidth || 0;

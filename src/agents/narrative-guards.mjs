@@ -325,6 +325,12 @@ export function chosenPlayerSpeech(data) {
   const { contractVersion, rawInput, intent, scene, statementReaction, communication } = data;
   if (contractVersion !== 4 || !supportsPlayerSpeech(intent) || statementReaction
     || typeof rawInput !== 'string' || !Array.isArray(scene?.nearby)) return undefined;
+  // Only the explicitly selected public-line slot may omit an addressee.
+  if (data.publicSpeechVersion === 1 && intent.type === 'act' && intent.targetId === undefined
+    && communication === 'speech' && rawInput.startsWith('我公开说：「') && rawInput.endsWith('」')) {
+    const text = rawInput.slice('我公开说：「'.length, -1);
+    if (text.trim() && text.length <= 1400) return { text, actionSource: '' };
+  }
   const bound = chosenCommunicationText(data);
   if (typeof bound === 'string' && bound.trim() && bound.length <= 1400) return { text: bound,
     actionSource: data.communicationSelection?.form === 'current-turn-quote@1'

@@ -8,8 +8,9 @@ import { isDeepStrictEqual, types as utilTypes } from 'node:util';
 import { CAPACITY_RUNTIME_REVISION } from '../content/ordinary-capacity30.mjs';
 import { presentCommunication28 } from './communication-selection28.mjs';
 import { approvedSpeakerLabel, ordinaryAddressForms } from './character-address-policy.mjs';
-import { dialogueSequenceFirstSelection, localRoomSpeechScene, ordinaryDialogueSequence, resolvePlayerAddress, roomGroupSpeechLiteral, roomGroupSpeechSource, explicitLocalVocative, ordinaryLocalApproachSource, localReadinessSpeech, ordinaryLocalAmbientSpeechSource, ordinaryLocalAmbientStepTypes, localAmbientPlanSpans, ordinaryLocalSearchSource, localSearchSpeechSelection } from './player-address-resolution.mjs';
+import { dialogueSequenceFirstSelection, localRoomSpeechScene, ordinaryDialogueSequence, resolvePlayerAddress, roomGroupSpeechLiteral, roomGroupSpeechSource, explicitLocalVocative, ordinaryLocalApproachSource, localReadinessSpeech, ordinaryLocalAmbientSpeechSource, ordinaryLocalAmbientStepTypes, localAmbientPlanSpans, ordinaryLocalSearchSource, localSearchSpeechSelection, localComposedDialogueDomain, isLocalComposedDialogueSequence, isLocalPeerDialogueSequence, LOCAL_OPEN_SPEECH_SEQUENCE_VERSION } from './player-address-resolution.mjs';
 import * as prior from './known-target29.mjs';
+import { exactRoomSpeechCompositionPlan, roomSpeechCompositionRoot, roomSpeechCompositionSource } from './room-speech-composition.mjs';
 const revision = value => typeof value === 'string' ? value : value?.source?.executionRevision?.revisionId
   ?? value?.agentRuntimeRevision ?? value?.executionRevision?.revisionId;
 export const isCapacity30 = value => revision(value) === CAPACITY_RUNTIME_REVISION;
@@ -343,8 +344,9 @@ export function communicationSelection(data) {
   if (data.intent.speechScope === 'room') {
     if (data.roomGroupSpeechVersion !== 1 || revision(data.initialRunPolicy) !== EVENT_DIRECTOR_RUNTIME_REVISION
       || !localRoomSpeechScene(data.scene) || data.intent.targetId !== undefined) return null;
-    const literal = data.ordinaryDialogueSequenceVersion === 4
-      ? dialogueSequenceFirstSelection(data) : roomGroupSpeechLiteral(data.rawInput);
+    const literal = data.roomSpeechCompositionVersion === 1 ? roomSpeechCompositionRoot(data.rawInput, data.scene)
+      : (data.ordinaryDialogueSequenceVersion === 4 || isLocalComposedDialogueSequence(data.ordinaryDialogueSequenceVersion))
+        ? dialogueSequenceFirstSelection(data) : roomGroupSpeechLiteral(data.rawInput);
     if (!literal || literal.text !== data.intent.playerText) return null;
     const { start, end, text, form } = literal;
     return { version: 1, start, end, text, form, rawInput: data.rawInput,
@@ -355,7 +357,7 @@ export function communicationSelection(data) {
   const stagedQuote = quoted && quoted.targetId === data.intent.targetId && quoted.text === data.intent.playerText ? quoted : null;
   // Existing source-bound staged speech remains first authority in V2; the
   // new recipient resolver must not reinterpret its visible action prefix.
-  const selected = [2, 4, 5, 6, 7, 8].includes(data.ordinaryDialogueSequenceVersion) && data.dialogueSequence
+  const selected = ([2, 4, 5, 6, 7, 8].includes(data.ordinaryDialogueSequenceVersion) || isLocalComposedDialogueSequence(data.ordinaryDialogueSequenceVersion)) && data.dialogueSequence
     ? dialogueSequenceFirstSelection(data, data.intent.targetId)
     : [2, 3].includes(data.ordinaryAddressVersion) ? stagedQuote ?? selectPresentAddress(data, data.intent.targetId, data.scope?.actorId)
     : selectPresentAddress(data, data.intent.targetId, data.scope?.actorId) ?? stagedQuote;
@@ -622,11 +624,23 @@ export function openOrientationHostPlan(proof) {
     steps:proof.map(({text,type,kind},index)=>({text,condition:index?'previous_completed':'always',intent:{type,
       summary:{answer:'当场公开应声。',orientation:'看向附近的人与本房楼梯方向。',proposal:'公开说出条件性的提议。'}[kind]}}))};
 }
+export function waitRoomQuestionHostPlan(proof) {
+  return {type:'plan',route:'steps',summary:'在原处短等，再向当前在场者公开发问。',activitySelection:{kind:'ordinary'},
+    steps:proof.map(({text,type},index)=>({text,condition:index?'previous_completed':'always',intent:{type,
+      summary:index?'看向同室在场者，逐字说出问题。':'在当前地点短等，不等到特定事件。'}}))};
+}
+export function standaloneWaitHostPlan([step]) {
+  const summary='在当前位置短等片刻，不设等待目标。';
+  return {type:'plan',route:'steps',summary,activitySelection:{kind:'ordinary'},
+    steps:[{text:step.text,condition:'always',intent:{type:'wait',summary}}]};
+}
 function classifyLocalAmbientSpeech(candidate, data) {
   const version=data.ordinaryLocalAmbientSpeechVersion, proof = ordinaryLocalAmbientSpeechSource(data.rawInput, data.scene, version);
   if (!proof || data.ordinaryAddressVersion !== 3 || data.openActionVersion !== 1
     || revision(data.initialRunPolicy) !== EVENT_DIRECTOR_RUNTIME_REVISION || candidate.activitySelection?.kind !== 'ordinary'
     || !localAmbientPlanSpans(proof,candidate.steps,version)) return communicationClarification(3);
+  if ([6,7].includes(version)) return isDeepStrictEqual(candidate,version===6 ? waitRoomQuestionHostPlan(proof) : standaloneWaitHostPlan(proof))
+    ? candidate : communicationClarification(3);
   const types = [3,4].includes(version) ? proof.map(row=>row.type) : ordinaryLocalAmbientStepTypes(version);
   for (const [index, step] of candidate.steps.entries()) {
     if (!(index === 0 ? step.condition === 'always' : ['always','previous_completed'].includes(step.condition))
@@ -655,8 +669,32 @@ function classifyLocalSearchConversation(candidate,data) {
   return {...candidate,steps:[{...head,intent:{...head.intent,playerText:proof.start.text}},
     {...look,intent:{type:'look',summary:look.intent.summary}},{...tail,intent:{...tail.intent,playerText:proof.proposal.text}}]};
 }
+export function localGroupContinuationPlan(data) {
+  const { rawInput, scene, ordinaryDialogueSequenceVersion: version } = data;
+  if (!localComposedDialogueDomain(rawInput, version)) return null;
+  const peerOnly = isLocalPeerDialogueSequence(version);
+  if (!peerOnly && data.roomGroupSpeechVersion === undefined) return communicationClarification(3);
+  if (data.roomGroupSpeechVersion !== (peerOnly ? undefined : 1)) return null;
+  const first = ordinaryDialogueSequence(rawInput, scene, undefined, version)?.parts[0];
+  if (!first) return peerOnly ? communicationClarification(3) : null;
+  const summary = version === LOCAL_OPEN_SPEECH_SEQUENCE_VERSION
+    ? '依序说出未指定个人的当场原话，本地听见，不执行话中的提议。'
+    : '依序保留当场动作与每句原话，各按原话确定的当前范围交付。';
+  return { type: 'plan', route: 'steps', summary, activitySelection: { kind: 'ordinary' }, steps: [
+    { text: rawInput, condition: 'always', intent: { type: 'conversation', summary, playerText: first.text,
+      ...(first.speechScope === 'room' ? { speechScope: 'room' } : { targetId: first.targetId }) } },
+  ] };
+}
+
 export function validateCommunicationPlan(candidate, data) {
   if (!usesCurrentSelection(data.initialRunPolicy)) return prior.validateCommunicationPlan(candidate, data);
+  if ([1,2].includes(data.roomSpeechCompositionVersion)) return exactRoomSpeechCompositionPlan(candidate,
+     roomSpeechCompositionSource(data.rawInput,data.scene,data.roomSpeechCompositionVersion)) ? candidate : communicationClarification(3);
+  if (isLocalComposedDialogueSequence(data.ordinaryDialogueSequenceVersion)) {
+    const expected = localGroupContinuationPlan(data);
+    return expected && revision(data.initialRunPolicy) === EVENT_DIRECTOR_RUNTIME_REVISION
+      && isDeepStrictEqual(candidate, expected) ? candidate : communicationClarification(3);
+  }
   if (data.ordinaryLocalApproachVersion===3) return classifyReadinessApproach(candidate,data);
   if (data.ordinaryLocalApproachVersion===2) return classifyPersonApproach(candidate,data);
   if (candidate.route!=='steps') {
@@ -672,7 +710,7 @@ export function validateCommunicationPlan(candidate, data) {
     return candidate;
   }
   if (data.ordinaryLocalSearchConversationVersion === 1) return classifyLocalSearchConversation(candidate,data);
-  if ([1,2,3,4].includes(data.ordinaryLocalAmbientSpeechVersion)) return classifyLocalAmbientSpeech(candidate, data);
+  if ([1,2,3,4,5,6,7,8,9].includes(data.ordinaryLocalAmbientSpeechVersion)) return classifyLocalAmbientSpeech(candidate, data);
   if (data.ordinaryLocalApproachVersion === 1) return classifyLocalApproach(candidate, data);
   if ([5, 6, 7, 8].includes(data.ordinaryDialogueSequenceVersion)) {
     const projected = projectObservedOrientationCandidate(candidate, data);

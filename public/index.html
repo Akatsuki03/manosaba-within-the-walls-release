@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>魔法少女的魔女裁判：高墙之内</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/player-creator.css"><link rel="stylesheet" href="/settings.css" data-manosaba-settings-css="true"><link rel="stylesheet" href="/witchbook.css"><script src="/settings.js" defer></script><script src="/app.js" type="module"></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>魔法少女的魔女裁判：高墙之内</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/player-creator.css"><link rel="stylesheet" href="/settings.css" data-manosaba-settings-css="true"><link rel="stylesheet" href="/witchbook.css"><link id="mobile-layout" rel="stylesheet" href="/mobile.css" media="(pointer: coarse), (hover: none) and (any-pointer: coarse), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)"><link rel="stylesheet" href="/mobile-panels.css" media="(pointer: coarse), (hover: none) and (any-pointer: coarse), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)"><script src="/settings.js" defer></script><script src="/app.js" type="module"></script></head>
 <body class="at-title">
 <div id="screen-transition" class="screen-transition" role="status" aria-label="正在切换页面" tabindex="-1" hidden>
   <div class="screen-transition-lockup" role="img" aria-label="魔法少女的魔女裁判：高墙之内">
@@ -75,6 +75,11 @@
   <p id="story-display-help" class="sr-only">新旁白和对白会逐字显示；点击普通正文或在正文区域按空格可立即显示本轮全文，不执行行动。审问中可用鼠标或键盘选择已显示的高亮短句，再选择质疑、赞同或反驳；仅选择片段不会发送行动。</p>
   <div id="log" role="log" aria-label="已感知事件" aria-describedby="story-display-help" tabindex="0"></div>
   <p id="completion" hidden></p>
+  <div class="mobile-tools" role="group" aria-label="行动与手机">
+    <button type="button" id="mobile-fold" aria-controls="action-form" aria-expanded="true">收起行动</button>
+    <span id="mobile-draft" role="status"></span>
+    <button type="button" id="mobile-terminal">查看手机</button>
+  </div>
   <form id="action-form">
     <div class="input-title">
       <label for="action" class="input-actor-label">
@@ -91,6 +96,30 @@
     <div class="input-composer">
       <textarea id="action" maxlength="2000" rows="2" aria-describedby="input-help" placeholder="描述你想采取的行动，或写下想说的话……"></textarea>
       <button type="submit" id="send"><span>执行行动</span></button>
+    </div>
+    <div id="player-controls" class="player-controls" hidden>
+      <div class="player-controls-row">
+        <button id="public-speech" type="button" aria-expanded="false" aria-controls="public-speech-fields">公开发言</button>
+        <span id="selected-player-action" role="status"></span>
+      </div>
+      <div id="public-speech-fields" hidden>
+        <label for="speech-text">对现场公开说出的原话</label>
+        <textarea id="speech-text" rows="2" maxlength="1400" aria-describedby="speech-help"></textarea>
+        <small id="speech-help">最多 1400 字符。确认后才会发言；上方的自由行动草稿不会公开。</small>
+      </div>
+      <div id="player-control-confirmation" class="player-controls-row" hidden>
+        <label id="player-order-fields" hidden>执行顺序
+          <select id="player-order">
+            <option value="">请选择</option>
+            <option value="before">先说，再做</option>
+            <option value="after">先做，再说</option>
+          </select>
+        </label>
+        <button id="player-control-confirm" type="button">确认提交</button>
+        <button id="player-control-cancel" type="button">取消选择</button>
+      </div>
+      <button id="player-control-retry" type="button" aria-describedby="player-control-original" hidden>续接原请求</button>
+      <span id="player-control-original" class="player-control-original" hidden></span>
     </div>
     <button id="new-attempt" class="prototype-retry" type="button" aria-describedby="new-attempt-help" hidden>另开新尝试（重新计费）</button>
     <p id="new-attempt-help" class="input-help" hidden>默认执行会续接原请求，保留已完成任务与原时限。只有点击“另开新尝试”才为相同原文创建新请求、重新开始模型工作，可能再次产生费用；旧记录不会删除。</p>
@@ -111,7 +140,7 @@
     </details>
     <span id="agent-status-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
   </div>
-<section class="phone" aria-label="艾玛的手机">
+    <section class="phone" aria-label="艾玛的手机" tabindex="-1">
 <img class="phone-frame-art" src="/assets/menu/MenuFrame.png" alt="" aria-hidden="true">
 <div class="phone-status"><img class="phone-wifi" src="/assets/menu/WiFi_Notice.png" alt="本地网络"><time id="phone-time">--:--</time></div>
 <div class="phone-screen">
@@ -159,6 +188,7 @@
 <img id="phone-pager" class="phone-pager" src="/assets/menu/Pager_Decolation.png" alt="" aria-hidden="true">
 <div class="phone-footer"><span id="phone-connection">监牢内网</span><span id="phone-elapsed"></span></div>
 </div></section>
+    <button type="button" id="mobile-back">返回正文</button>
 </aside>
 </main>
 </div>

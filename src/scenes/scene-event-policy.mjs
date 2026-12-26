@@ -5,14 +5,14 @@ import { publicAgentProfile } from '../content/agent-scenario.mjs';
 
 // The focus version is issued only for the actual round-pacing presentation.
 export const novelFirstPresentation = (presentation, focus) => focus && presentation.narrationPacingVersion === 3
-  ? { ...presentation, novelNarrationFocusVersion: 1, novelRoundProseRepairVersion: 1, novelRoundFirstDraftVersion: 3 } : presentation;
+  ? { ...presentation, novelNarrationFocusVersion: 1, novelRoundProseRepairVersion: 1, novelRoundFirstDraftVersion: 5 } : presentation;
 
 // First composer only: the second marker permits the optional same-slot
 // editorial pass, not ordinary movement recovery or a scene-repair slot.
 export const novelNarrationFocusTaskPin = (plan, task) => plan?.novelNarrationFocusVersion === 1
   && task.id === 'scene' && task.role === 'scene_composer' ? { novelNarrationFocusVersion: 1,
     ...(plan.novelRoundProseRepairVersion === 1 ? { novelRoundProseRepairVersion: 1 } : {}),
-     ...([1, 2, 3].includes(plan.novelRoundFirstDraftVersion) ? { novelRoundFirstDraftVersion: plan.novelRoundFirstDraftVersion } : {}) } : {};
+     ...([1, 2, 3, 4, 5].includes(plan.novelRoundFirstDraftVersion) ? { novelRoundFirstDraftVersion: plan.novelRoundFirstDraftVersion } : {}) } : {};
 
 export const focusedRoundProsePacket = packet => packet?.role === 'scene_composer'
   && packet.data?.novelRoundProseRepairVersion === 1 && packet.data.novelNarrationFocusVersion === 1
@@ -21,11 +21,13 @@ export const focusedRoundProsePacket = packet => packet?.role === 'scene_compose
   && !Object.hasOwn(packet.data, 'compositionFeedback');
 
 export const focusedFirstDraftPacket = packet => focusedRoundProsePacket(packet)
-  && [1, 2, 3].includes(packet.data.novelRoundFirstDraftVersion);
+  && [1, 2, 3, 4, 5].includes(packet.data.novelRoundFirstDraftVersion);
 export const fullRoundDraftPacket = packet => focusedFirstDraftPacket(packet)
   && packet.data.novelRoundFirstDraftVersion === 2;
 export const ordinaryRoundDraftPacket = packet => focusedFirstDraftPacket(packet)
-  && packet.data.novelRoundFirstDraftVersion === 3;
+  && [3, 4, 5].includes(packet.data.novelRoundFirstDraftVersion);
+export const anchoredRoundDraftPacket = packet => ordinaryRoundDraftPacket(packet)
+  && [4, 5].includes(packet.data.novelRoundFirstDraftVersion) && ordinaryRoundProseMode(packet) === 'full';
 
 export function validRoundProseOwnerProof(packet) {
   if (Object.hasOwn(packet ?? {}, 'narrationOwnerEventIds')) return false;
@@ -262,6 +264,25 @@ export const NOVEL_ORDINARY_FULL_DRAFT = [
   '本轮正文：按实际发生的不同焦点展开一幕，不只写结果提要。起笔不必有铺垫；真实的交付或视野变了再换段，收在当下已经发生的处境。',
   FULL_ROUND_LENGTH, PRESENT_SCENE_PROSE, ROUND_PROSE_CONTINUITY, FIXED_ROUND_EVENTS,
 ].join('\n');
+// V4 can place prose on both sides of a real turn; older compact wires
+// intentionally keep their end-only contract.
+export const NOVEL_ANCHORED_ROUND_DRAFT = [
+  '按前、中、后找本轮有依据的不同叙事焦点：在 sceneBefore 中找一个实际牵动本轮的起点；沿 events 与 eventTimeline 找一次改变视野或问题的交付；从 sceneAfter 选择最有意义的现场细节收笔。先挑出确实不同的几笔，再写成彼此衔接的完整自然段。',
+  '随固定事件推进。中间只使用该 eventIndex 的 materialProseEventSnapshots；缺快照时，只写这个时点事件本身足以支持的观察或疑问，不补当时的物态。不把抵达后的展望提前。遇到有独立依据的转折，把正文插在对应事件之后，不要把整幕都压成事后结语。',
+  FULL_ROUND_LENGTH, PRESENT_SCENE_PROSE, FIXED_ROUND_EVENTS,
+].join('\n');
+export const NOVEL_ANCHORED_ROUND_REPAIR = [
+  '首稿正文不足。这是同一场景的一次重新编排，不是续写新事件；使用下列已交付材料重新写完整场面。严格保留 requiredStopReason，输出 {"blocks":[…],"stopReason":"…"}。所有固定事件各引用一次、顺序不变，旁白可穿插在各自有证据的位置。',
+  NOVEL_ANCHORED_ROUND_DRAFT,
+].join('\n');
+
+// Version 5 keeps movement as a fixed event, not as fresh narration.
+const ANCHORED_MOVEMENT_FOCUS = '移动已经由固定事件完整交付。不要在 narration 中复演或补写任何人的走、进、出、穿过、跨过、迈过、抵达或离开，也不要借身后景物退远来暗写移动。只让固定动作块承担这些变化。有对应的新地点快照才在中间旁白用它；没有中间快照时，用当下事件可闻或可见的一点，不借前后空间。最终看见什么取 sceneAfter，写此刻静态的方位、形状、材质或各物相互衬托，不再写人怎样来到这里，也不补人物经过、光声变化或空间运动。';
+export const NOVEL_ANCHORED_MOVEMENT_DRAFT = NOVEL_ANCHORED_ROUND_DRAFT + '\n' + ANCHORED_MOVEMENT_FOCUS;
+export const NOVEL_ANCHORED_MOVEMENT_REPAIR = NOVEL_ANCHORED_ROUND_REPAIR + '\n'
+  + '返回 {"blocks":[{"type":"narration","text":"正文自然段"},{"type":"event","eventId":"event-1"}],"stopReason":"与 requiredStopReason 完全相同的值"}。event-1 只是格式示例，使用本轮完整真实事件列表；事件块只有 type 和 eventId，旁白块只有 type 和 text。'
+  + '\n' + ANCHORED_MOVEMENT_FOCUS;
+
 export const NOVEL_ORDINARY_SPARSE_DRAFT = [
   '本轮正文：这是一拍短动作或一句话。把它留在这一刻；若还有一笔值得写，就写一两句简短的现场旁白。已经由固定事件完整表现的话，不必另添旁白。无最少字数。',
   PRESENT_SCENE_PROSE, ROUND_PROSE_CONTINUITY, FIXED_ROUND_EVENTS,
@@ -283,7 +304,27 @@ export const NOVEL_FOCUSED_ROUND_PROSE_REPAIR = [
   '只用 here 中当前场景、focusPeople 和 focusObjects 中少量公开可见材质，以及确有交付的 passage。eventId 仅标识已发生的焦点，台词和动作由宿主保留；不要猜它们说过什么、证明了什么。物件的已知位置不是触碰、持有变化或新行动。没有交付的开合、光线、声音、心理、回忆、位置或时间都不补。玩家始终是“我”，不另写同场的一个人。',
 ].join('\n');
 
-// The full frozen packet remains the only source for validation. The optional
+// Project the frozen writer evidence, not its private ledger, discarded draft,
+// ambient palette, or raw player input. Each snapshot stays at its own prefix.
+export function anchoredRoundProseSource(data, requiredStopReason) {
+  const scene = value => ({
+    description: value.description,
+    nearby: (value.nearby ?? []).map(({ label, appearance }) => ({ label, appearance })),
+    objects: (value.objects ?? []).map(({ id, name, placement }) => {
+      const fact = value.physicalFacts?.objects?.find(row => row.id === id && row.name === name);
+      return { name, placement: fact?.placement ?? placement, closed: fact?.closed, transparent: fact?.transparent };
+    }),
+    readable: (value.readable ?? []).map(({ name, carrier }) => ({ name, carrier })),
+    door: value.physicalFacts?.door && (({ passage, barrier, view }) => ({ passage, barrier, view }))(value.physicalFacts.door),
+  });
+  return { requiredStopReason, sceneBefore: scene(data.sceneBefore), sceneAfter: scene(data.sceneAfter),
+    eventTimeline: validateSceneEventTimeline(data.eventTimeline, data.events),
+    events: data.events.map(({ id, speaker, delivery, text }) => ({ id, speaker, delivery, text })),
+    materialProseEventSnapshots: (data.materialProseEventSnapshots ?? []).map(({ eventIndex, scene: value }) => ({ eventIndex, scene: scene(value) })),
+  };
+}
+
+// The full frozen packet remains the only source for validation. The original
 // tail writer receives only a subset of the already-delivered end snapshot.
 export function focusedRoundProseSource(data) {
   const scene = data.sceneAfter, before = data.sceneBefore;

@@ -1,6 +1,8 @@
 // Merge only Host-cropped presentation data; authority and evaluation stay in the Host.
 export function composeDeliveredPlayerView({ delivered, current, roomLabels, bgm, guardRulesUpgrade }) {
-  return { ...delivered, ...roomLabels, player: current.player, characters: current.characters,
+  const { actionCatalog: _previousChoices, ...history } = delivered;
+  return { ...history, ...roomLabels, player: current.player, characters: current.characters,
+    ...(current.actionCatalog ? { actionCatalog: current.actionCatalog } : {}),
     entries: current.entries, turns: current.turns, dailyHistory: current.dailyHistory,
     ...(current.guardReaction ? { guardReaction: current.guardReaction, guardRulesUpgrade, suggestions: current.suggestions } : {}),
     // Refresh disposable controls without rewriting durable delivery snapshots.
@@ -33,6 +35,7 @@ export function assemblePlayerQueryView(parts) {
     ...(Object.hasOwn(parts, 'guardSuggestions') ? { suggestions: parts.guardSuggestions } : {}),
     ...(Object.hasOwn(parts, 'guardReaction') ? { guardReaction: parts.guardReaction,
       guardRulesUpgrade: parts.guardRulesUpgrade } : {}),
+    ...(parts.actionCatalog ? { actionCatalog: parts.actionCatalog } : {}),
     completed: parts.completed,
     ...(Object.hasOwn(parts, 'profileSummaryDirty') ? { profileSummaryDirty: parts.profileSummaryDirty } : {}),
     ...(Object.hasOwn(parts, 'magic') ? { magic: parts.magic } : {}),

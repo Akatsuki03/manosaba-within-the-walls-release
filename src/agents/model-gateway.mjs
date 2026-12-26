@@ -1,4 +1,4 @@
-import { OPEN_ACTION_INTENT, OPEN_ACTION_PERFORMANCE } from './open-player-action.mjs';
+import { OPEN_ACTION_DEFERRAL_INSTRUCTIONS, OPEN_ACTION_INTENT, OPEN_ACTION_PERFORMANCE, supportsOpenActionDeferral } from './open-player-action.mjs';
 import { PLAYER_PERFORMANCE_SHAPE_ISSUES, ROLEPLAY_SHAPE_ISSUES } from './player-performance-shape.mjs';
 import { ADMISSION_RUNTIME_REVISION } from './ordinary-admission32.mjs';
 import { DIRECTOR_EVENT_ATTEMPT_MS, EVENT_DIRECTOR_RUNTIME_REVISION, usesOrdinaryAdmission32 } from '../director/director-event-runtime.mjs';
@@ -35,7 +35,7 @@ import { assertPerformancePolicy, narrativeGuardDiagnostic, MATERIAL_PROSE_FAILU
 import { sceneIdentityGuidance, sceneComposerInstructions, SCENE_COMPOSER_POLICY_CORRECTION, SCENE_STOP_REASONS, SCENE_BUDGET, sceneNarrationParagraphs, countHan, NOVEL_MIN_PARAGRAPH_HAN } from '../scenes/scene-document.mjs';
 import { validateProfileSummaries } from '../presentation/profile-summary.mjs';
 import { hasMixedUtterance } from '../../public/dialogue-format.mjs';
-import { NATURAL_SCENE_CONTRACT_INSTRUCTIONS, NOVEL_SCENE_PACING_INSTRUCTIONS, NOVEL_SCENE_PACING_V2_INSTRUCTIONS, NOVEL_SCENE_LONG_FORM_FINAL, NOVEL_PROSE_ONLY_REPAIR, NOVEL_SCENE_ROUND_FINAL, NOVEL_NARRATION_FOCUS_V1, NOVEL_NARRATION_FOCUS_EDITOR, NOVEL_ROUND_FIRST_DRAFT_EDITOR, NOVEL_FULL_ROUND_FIRST_DRAFT, NOVEL_FULL_ROUND_PROSE_REPAIR, focusedFirstDraftPacket, fullRoundDraftPacket, ordinaryRoundProseMode, ordinaryRoundDraftPacket, validRoundProseOwnerProof, NOVEL_ORDINARY_FULL_DRAFT, NOVEL_ORDINARY_SPARSE_DRAFT, NOVEL_ORDINARY_FULL_REPAIR, NOVEL_ORDINARY_SPARSE_RECOVERY, NOVEL_ORDINARY_EDITORIAL_REPAIR, NOVEL_ROUND_PROSE_REPAIR, NOVEL_FOCUSED_ROUND_PROSE_REPAIR, focusedRoundProsePacket, focusedRoundProseSource, AMBIENT_CONTINUITY_INSTRUCTIONS, MATERIAL_PROSE_INSTRUCTIONS, MATERIAL_PROSE_V2_INSTRUCTIONS } from '../scenes/scene-event-policy.mjs';
+import { NATURAL_SCENE_CONTRACT_INSTRUCTIONS, NOVEL_SCENE_PACING_INSTRUCTIONS, NOVEL_SCENE_PACING_V2_INSTRUCTIONS, NOVEL_SCENE_LONG_FORM_FINAL, NOVEL_PROSE_ONLY_REPAIR, NOVEL_SCENE_ROUND_FINAL, NOVEL_NARRATION_FOCUS_V1, NOVEL_NARRATION_FOCUS_EDITOR, NOVEL_ROUND_FIRST_DRAFT_EDITOR, NOVEL_FULL_ROUND_FIRST_DRAFT, NOVEL_FULL_ROUND_PROSE_REPAIR, focusedFirstDraftPacket, fullRoundDraftPacket, ordinaryRoundProseMode, ordinaryRoundDraftPacket, anchoredRoundDraftPacket, anchoredRoundProseSource, validRoundProseOwnerProof, NOVEL_ANCHORED_ROUND_DRAFT, NOVEL_ANCHORED_ROUND_REPAIR, NOVEL_ANCHORED_MOVEMENT_DRAFT, NOVEL_ANCHORED_MOVEMENT_REPAIR, NOVEL_ORDINARY_FULL_DRAFT, NOVEL_ORDINARY_SPARSE_DRAFT, NOVEL_ORDINARY_FULL_REPAIR, NOVEL_ORDINARY_SPARSE_RECOVERY, NOVEL_ORDINARY_EDITORIAL_REPAIR, NOVEL_ROUND_PROSE_REPAIR, NOVEL_FOCUSED_ROUND_PROSE_REPAIR, focusedRoundProsePacket, focusedRoundProseSource, AMBIENT_CONTINUITY_INSTRUCTIONS, MATERIAL_PROSE_INSTRUCTIONS, MATERIAL_PROSE_V2_INSTRUCTIONS } from '../scenes/scene-event-policy.mjs';
 import { MODEL_PROTOCOL_CAPABILITIES } from './model-capabilities.mjs';
 import {
   buildRoleplayContext, buildCharacterDataContext,
@@ -574,6 +574,10 @@ function systemInstructions(packet, codec, behaviorPrompt = '', retryFeedback, s
             : packet.data?.authoredMagic?.version === 1 && packet.role === 'player_performance' ? AUTHORED_MAGIC_PERFORMANCE_INSTRUCTIONS : '')
            + (packet.data?.openActionVersion === 1
              ? (packet.role === 'world_adjudicator' ? OPEN_ACTION_INTENT : OPEN_ACTION_PERFORMANCE) : '')
+             + (packet.role === 'world_adjudicator' && packet.slot === 'intent' && supportsOpenActionDeferral(packet.data)
+               ? OPEN_ACTION_DEFERRAL_INSTRUCTIONS : '')
+              + (packet.role === 'world_adjudicator' && packet.slot === 'intent' && packet.data.lastCompletedPublicEvent?.version === 1
+                ? '\n\n已交付的公共事件：data.lastCompletedPublicEvent 表示玩家在上一剧情回合实际听到了这一场完整广播，且它在本轮起点已经结束。原文结合当前上下文能明确指向这一场广播（包括紧接它、未另指一场）时，“等广播结束再……”可以是已成立的时间前提，不是本轮新增的 wait、计时或条件步骤。按原有规则处理当下动作、原话与顺序，step.text 完整保留原话与条件措辞；仍须遵守任何已封存的步骤分栏。证据不表示别的、未来的或无法确定所指的广播已经结束，也不表示广播内容成真、通路已获准、他人已行动或观察已有结果。无对应证据的等待保持原有未决处理。' : '')
              + (packet.role === 'world_adjudicator' && packet.slot === 'intent' && packet.data.roomGroupSpeechVersion === 1
                ? ROOM_GROUP_SPEECH_INSTRUCTIONS : '')
               + (packet.role === 'world_adjudicator' && packet.slot === 'intent' && packet.data?.ordinaryLocalSearchConversationVersion === 1 ? LOCAL_SEARCH_INTENT : '')
@@ -605,7 +609,8 @@ function systemInstructions(packet, codec, behaviorPrompt = '', retryFeedback, s
                   : packet.role === 'player_performance' ? AUTHORED_DIALOGUE_SEQUENCE_PERFORMANCE : '') : '')
             + (packet.role === 'scene_composer' && packet.data?.narrationPacingVersion === 2 && scenePolicy !== 'legacy-novel-pacing2'
               ? `\n\n${NOVEL_SCENE_LONG_FORM_FINAL}` : packet.role === 'scene_composer' && packet.data?.narrationPacingVersion === 3
-                 ? `\n\n${ordinaryRoundDraftPacket(packet) ? ordinaryRoundProseMode(packet) === 'sparse' ? NOVEL_ORDINARY_SPARSE_DRAFT : NOVEL_ORDINARY_FULL_DRAFT
+                 ? `\n\n${ordinaryRoundDraftPacket(packet) ? ordinaryRoundProseMode(packet) === 'sparse' ? NOVEL_ORDINARY_SPARSE_DRAFT
+                     : anchoredRoundDraftPacket(packet) ? (packet.data.novelRoundFirstDraftVersion === 5 ? NOVEL_ANCHORED_MOVEMENT_DRAFT : NOVEL_ANCHORED_ROUND_DRAFT) : NOVEL_ORDINARY_FULL_DRAFT
                     : fullRoundDraftPacket(packet) ? NOVEL_FULL_ROUND_FIRST_DRAFT : focusedFirstDraftPacket(packet) ? NOVEL_ROUND_FIRST_DRAFT_EDITOR
                     : focusedRoundProsePacket(packet) ? NOVEL_NARRATION_FOCUS_EDITOR
                    : packet.data.novelNarrationFocusVersion === 1 ? NOVEL_NARRATION_FOCUS_V1 : NOVEL_SCENE_ROUND_FINAL}` : '');
@@ -644,9 +649,25 @@ const NPC_MANUAL_FORMAT_FEEDBACK = Object.freeze({
   'npc-manual-mixed@1': NPC_MANUAL_MIXED_FEEDBACK,
   'npc-manual-mixed@2': NPC_MANUAL_MIXED_FEEDBACK + '\n外层引号也不能包演出括注。例如「你好。（歪头看她）」或 *歪头*你好。不是纯台词；若仍自主说写这句话，utterance 只放「你好。」。真实引述不是舞台说明，按原字段规则保留。',
 });
-function novelProseRepairBody(packet, protocol, model, baseRequest, round, focused) {
+function replaceSceneWriter(body, protocol, instruction, source) {
+  if (protocol === 'openai') {
+    body.messages = [{ role: 'system', content: instruction }, { role: 'user', content: source }];
+  } else {
+    body.system = instruction;
+    body.messages = [{ role: 'user', content: source }];
+  }
+  return JSON.stringify(body);
+}
+
+function novelProseRepairBody(packet, protocol, model, baseRequest, round, focused, anchoredStop) {
   const body = JSON.parse(baseRequest);
   if (Object.hasOwn(body, 'temperature')) body.temperature = 0.45;
+  if (anchoredStop !== undefined) {
+    const source = JSON.stringify(anchoredRoundProseSource(packet.data, anchoredStop));
+    if (Buffer.byteLength(source, 'utf8') > serializedPacketLimit(packet)) fail('ERR_MODEL_PACKET');
+    return replaceSceneWriter(body, protocol, packet.data.novelRoundFirstDraftVersion === 5
+      ? NOVEL_ANCHORED_MOVEMENT_REPAIR : NOVEL_ANCHORED_ROUND_REPAIR, source);
+  }
   const scene = packet.data.sceneAfter;
   const door = scene.physicalFacts?.door;
   const objects = (scene.objects ?? []).slice(0, 16).map(({ id, name, placement }) => ({ name,
@@ -676,13 +697,7 @@ function novelProseRepairBody(packet, protocol, model, baseRequest, round, focus
   const instruction = ordinaryMode === 'sparse' ? NOVEL_ORDINARY_SPARSE_RECOVERY
     : ordinaryMode === 'full' ? NOVEL_ORDINARY_FULL_REPAIR : fullFocus ? NOVEL_FULL_ROUND_PROSE_REPAIR
       : focused ? NOVEL_FOCUSED_ROUND_PROSE_REPAIR : round ? NOVEL_ROUND_PROSE_REPAIR : NOVEL_PROSE_ONLY_REPAIR;
-  if (protocol === 'openai') {
-    body.messages = [{ role: 'system', content: instruction }, { role: 'user', content: source }];
-  } else {
-    body.system = instruction;
-    body.messages = [{ role: 'user', content: source }];
-  }
-  return JSON.stringify(body);
+  return replaceSceneWriter(body, protocol, instruction, source);
 }
 function restoreNovelProseRepair(packet, candidate, stopReason) {
   exact(candidate, ['text'], 'novel_prose_repair');
@@ -1156,7 +1171,7 @@ function createGateway(options, codec) {
       if (signal !== undefined) signalAborted.call(signal);
     } catch { fail('ERR_MODEL_CONFIG'); }
     if (signal !== undefined && signalAborted.call(signal)) fail('ERR_MODEL_CANCELLED');
-    let delivered; let body; let compactProseRepair = false; let callCodec = codec;
+    let delivered; let body; let compactProseRepair = false; let anchoredRepair = false; let callCodec = codec;
     try {
       delivered = codec.input(packet);
       const focused = focusedRoundProsePacket(delivered);
@@ -1181,7 +1196,9 @@ function createGateway(options, codec) {
         && typeof delivered.data.sceneAfter?.description === 'string' && delivered.systemPolicySeal !== undefined
         && systemHash(systemInstructions(delivered, callCodec, behaviorPrompt)) === delivered.systemPolicySeal.sha256;
       if (roundRepair && !compactProseRepair) fail('ERR_MODEL_PACKET');
-      if (compactProseRepair) body = novelProseRepairBody(delivered, protocol, model, body, roundRepair, novelRoundProseRepairVersion === 1);
+      anchoredRepair = compactProseRepair && novelRoundProseRepairVersion === 1 && anchoredRoundDraftPacket(delivered);
+      if (compactProseRepair) body = novelProseRepairBody(delivered, protocol, model, body, roundRepair,
+        novelRoundProseRepairVersion === 1, anchoredRepair ? proseRepairStop : undefined);
     } catch { codec.invalidInput(); }
     if (codec === COOPERATIVE_REPHRASE_CODEC && Buffer.byteLength(body, 'utf8') > 65536) fail('ERR_MODEL_PACKET');
     const callTimeoutMs = delivered.role === 'director' && isDirectorEventWire(delivered.data.version)
@@ -1308,7 +1325,11 @@ function createGateway(options, codec) {
       // still validates its host-held original against the CURRENT live scope.
       // Authoring instead validates a candidate-only, independent JSON schema.
       let result;
-      try { result = compactProseRepair && retryFeedback === 'novel_round_minimum'
+      try {
+        if (anchoredRepair) {
+          result = callCodec.output(delivered, candidate);
+          if (result.stopReason !== proseRepairStop) fail('ERR_MODEL_RESPONSE');
+        } else result = compactProseRepair && retryFeedback === 'novel_round_minimum'
         ? validateNarrativeOutput(delivered, restoreNovelRoundRepair(delivered, candidate, proseRepairStop), delivered.scope,
           delivered.data.narrationPacingVersion === 2 ? { sceneRecoveryNarrationVersion: 3 } : undefined)
         : callCodec.output(delivered, compactProseRepair ? restoreNovelProseRepair(delivered, candidate, proseRepairStop) : candidate); }
