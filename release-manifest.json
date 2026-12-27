@@ -32,7 +32,7 @@
     "development scripts"
   ],
   "rights": "Local packaging only, not a redistribution license. Verify rights for game artwork, character card, music and fonts before sharing. See README.md, data/ost-catalog.json, release-manifest.json vendorSources, the character manifest and public/assets/execution/provenance.json.",
-  "productVersion": "0.2.0",
+  "productVersion": "0.2.1",
   "fileCount": 514,
   "files": [
     {
@@ -78,7 +78,7 @@
     {
       "path": "package.json",
       "bytes": 208,
-      "sha256": "8a9b520ec832498b402359b1f92fd4491a8188a7e07b540237411f1f49cc9e0d",
+      "sha256": "c927a0f494c85f73c54fec0914d9ca3273312f752155f9465a082b81312e7b10",
       "generated": true
     },
     {
@@ -88,8 +88,8 @@
     },
     {
       "path": "public/app.js",
-      "bytes": 165436,
-      "sha256": "6d196b478522a55efae78bffeabda91612222f037de27f4dbf9ee26a77b54d67"
+      "bytes": 165676,
+      "sha256": "a9aca00c5df682c9935ee4367da315604004011cafbadf450764e794eb10cda6"
     },
     {
       "path": "public/assets/audio/d1-01.opus",
@@ -1548,8 +1548,8 @@
     },
     {
       "path": "public/index.html",
-      "bytes": 57489,
-      "sha256": "b04a0f5505f9265edebe27f09941de45beed8adad7451f1a4968a7f974b977b3"
+      "bytes": 58352,
+      "sha256": "d67cbec08358d8bae3c3b073c3a5c3ea92dcdcade070facd63cbef6c13e11ec1"
     },
     {
       "path": "public/locations.mjs",
@@ -1563,8 +1563,8 @@
     },
     {
       "path": "public/mobile-controls.mjs",
-      "bytes": 4254,
-      "sha256": "83e48f0653b292e0000a8ac30560285d9da109591f59740d5dbebaf3d8095974"
+      "bytes": 8876,
+      "sha256": "279728db5405c80010c40a9b97bc893073c6cec57734528e2f9e8d22d9a8f9b5"
     },
     {
       "path": "public/mobile-panels.css",
@@ -1573,8 +1573,8 @@
     },
     {
       "path": "public/mobile.css",
-      "bytes": 12615,
-      "sha256": "d4dffcb9efb29b92a4d5eb95234ae3b5176e8aa6f3668d175797b2c44990a962"
+      "bytes": 16588,
+      "sha256": "8837cd7328c96ba78963a7b6d85da169b0141d9e768e8a114eda4bda3f74ee30"
     },
     {
       "path": "public/phone-ballot.mjs",
@@ -1628,8 +1628,8 @@
     },
     {
       "path": "public/style.css",
-      "bytes": 114675,
-      "sha256": "6830550b38fcafba97c99b6f71ea5c55244055d81567cfb4caa536b4e2c1e611"
+      "bytes": 114743,
+      "sha256": "8ccad1c4a912b9a2451c8ccbde66d9e3b221932c2bb71856853af1eb6bc12252"
     },
     {
       "path": "public/testimony-draft.mjs",
@@ -1673,8 +1673,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 23454,
-      "sha256": "3499590b6149daebe208506ea1d2c1a366e65cc93b88101c8b7630d5dceccdb1"
+      "bytes": 23748,
+      "sha256": "4ad77de22fc1a767f7f768460e4bf3c0ae70cf1547dcf22d0dbe126ac18ec909"
     },
     {
       "path": "scripts/export-feedback.mjs",
@@ -2607,5 +2607,5 @@
       "sha256": "1c93519bd41a9755dc2dd6fde47b7f9f60d48e1bb1965ed6cf4a09364006601a"
     }
   ],
-  "createdAt": "2026-12-26T19:37:28.007Z"
+  "createdAt": "2026-12-27T03:25:20.476Z"
 }

@@ -65,13 +65,75 @@ body:not(.at-title) { height: auto; min-height: 100dvh; overflow: auto; padding-
 #game-screen[id] .story:has(#action-form[data-folded]) #log { height: max(12rem, calc(100dvh - 17rem)); }
 #game-screen[id] #log .dialogue-message p { font-size: max(16px, 1.14rem); line-height: 1.72; }
 #game-screen[id] .phone { grid-column: 1 / -1; grid-row: 4; justify-self: center; width: min(340px, 100%); height: auto; max-height: none; align-self: start; scroll-margin-top: var(--top); }
-#game-screen #mobile-back { display: block; grid-column: 1/-1; grid-row: 5; justify-self: center; min-width: 8em; }
 
 /* Toggling only changes display; the two composers keep their own DOM, selection and retry identity. */
 #game-screen .mobile-tools { display: flex; gap: 8px; align-items: center; flex: none; }
 #mobile-draft { color: var(--ink); font-size: .88rem; overflow-wrap: anywhere; }
-#mobile-terminal { margin-inline-start: auto; }
-.mobile-tools button, #mobile-back { padding: 6px 12px; min-height: var(--tap); min-width: var(--tap); font: inherit; color: var(--ink); background: #211923; border: 1px solid #ac87996e; }
+.mobile-tools button { padding: 6px 12px; min-height: var(--tap); min-width: var(--tap); font: inherit; color: var(--ink); background: #211923; border: 1px solid #ac87996e; }
+
+/* A single live phone: only the compact touch layout moves it into this native modal. */
+:root:has(#mobile-phone-dialog[open]) { overflow: hidden; overscroll-behavior: none; }
+#mobile-terminal:not([hidden]) {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px;
+  margin-inline-start: auto; min-width: 46px; padding: 0 10px; border-radius: 10px;
+  color: #efdac1; border-color: #c4a78889; background: linear-gradient(145deg, #392637, #201923);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  box-shadow: inset 0 0 0 2px #19131c, 0 3px 9px #0b061040;
+}
+#mobile-terminal:not([hidden]):active, #mobile-phone-dialog #mobile-back:active { background: #673b53; }
+#mobile-terminal:has(#mobile-phone-notice:not(:empty)) { border-color: #efc697; color: #fff0d8; }
+#mobile-terminal > *, #mobile-back > svg { pointer-events: none; }
+#mobile-phone-notice:not(:empty) { font-size: .9rem; font-weight: 600; }
+#mobile-phone-notice:not(:empty)::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%;
+  background: #ff92ae; box-shadow: 0 0 7px #f76895a8; vertical-align: .1em;
+}
+
+#mobile-phone-dialog {
+  --room: calc(var(--pane-height) - var(--top) - var(--bottom) - 64px);
+  position: fixed; inset: var(--top) 0 var(--bottom); margin: auto; padding: 0;
+  width: min(372px, calc(100vw - 2 * var(--edge))); max-width: none; max-height: none;
+  border: 0; background: transparent; color: var(--ink); box-shadow: none;
+  overflow: visible; overscroll-behavior: contain; translate: 0 var(--phone-pull, 0px);
+}
+#mobile-phone-dialog::backdrop { background: #0b0613c9; backdrop-filter: blur(4px); }
+#mobile-phone-dialog .phone-sheet-bar { display: flex; align-items: center; height: 48px; position: relative; }
+#mobile-grip {
+  height: 100%; display: grid; justify-items: center; align-content: center; gap: 6px; flex: 1;
+  font-size: 12px; letter-spacing: .18em; color: #eadbc8; text-shadow: 0 1px 3px #0b0614;
+}
+#mobile-grip::before { content: ""; width: 40px; height: 4px; border-radius: 4px; background: #e2c3af; }
+#mobile-phone-dialog :is(#mobile-grip, .phone-status, .phone-date, .phone-app-heading) { touch-action: none; user-select: none; }
+#mobile-phone-dialog #mobile-back {
+  position: absolute; right: 11%; display: grid; place-items: center; width: 44px; height: 44px;
+  color: #f4e4cc; border: 1px solid #edc4a96e; border-radius: 50%; background: #251a24ef; padding: 0;
+}
+#game-screen #mobile-phone-dialog[open] .phone {
+  width: min(100%, var(--room) * .63); height: auto; margin: 0 auto; aspect-ratio: 882 / 1398;
+}
+#mobile-phone-dialog :is(.phone-tabs, #phone-music) button { min-height: 44px; min-width: 44px; }
+#mobile-phone-dialog .phone-tabs button { padding: 3px; font-size: 14px; }
+#mobile-phone-dialog #phone-music .bgm-play-button { flex: 1 1 80px; max-width: 104px; min-width: 56px; }
+#mobile-phone-dialog .bgm-volume-row input { min-width: 0; }
+#mobile-phone-dialog .phone-scroll { overflow-wrap: anywhere; }
+#mobile-phone-dialog #phone-large-time { font-size: clamp(21px, 7vw, 30px); }
+@media (max-width: 360px), (max-height: 620px) {
+  #mobile-phone-dialog :is(.phone-app-heading .eyebrow, .bgm-kicker, .phone-pager) { display: none; }
+  #mobile-phone-dialog .bgm-record { width: 36px; height: 36px; }
+  #mobile-phone-dialog .phone-app-heading { margin: 2px 0 4px; }
+}
+@media (max-height: 570px), (vertical-viewport-segments: 2) {
+  /* A low viewport still needs a readable screen and usable controls, not a miniature portrait phone. */
+  #mobile-phone-dialog { width: min(420px, calc(100vw - 2 * var(--edge))); }
+  #game-screen #mobile-phone-dialog[open] .phone { height: var(--room); width: 100%; aspect-ratio: auto; }
+  #mobile-phone-dialog .phone :is(.phone-status, .phone-date, .phone-app-heading, .phone-pager, .phone-footer) { display: none; }
+  #game-screen #mobile-phone-dialog .phone-screen { margin-block: calc(var(--room) * .125); padding-block: 2px; }
+  #mobile-phone-dialog .phone-tabs { padding-bottom: 2px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #mobile-phone-dialog[open] { animation: phone-arrive .24s cubic-bezier(.2,.78,.2,1); }
+  @keyframes phone-arrive { from { transform: translateY(80dvh); opacity: .45; } }
+}
 #game-screen[id] #action-form { padding: 10px; min-width: 0; max-width: 100%; margin: 0; }
 #game-screen[id] #action-form[data-folded] { display: none; }
 #game-screen[id] #action-form .input-title { display: block; margin: 0; padding: 0; min-width: 0; }
@@ -104,7 +166,6 @@ body > footer { display: none; }
   #game-screen[id] .trial-timer { grid-column: 2; grid-row: 1; justify-self: end; width: min(70%, 185px); }
   #game-screen[id] .phone { grid-column: 2; grid-row: 3; }
   #game-screen[id] .developer-panel { grid-column: 2; grid-row: 4; }
-  #game-screen #mobile-back, #mobile-terminal { display: none; }
   #game-screen .game-menu { justify-content: flex-end; gap: 16px; }
   #game-screen[id] .brand { display: flex; height: 61px; width: 162px; }
   #game-screen .brand-title { height: 47px; }
@@ -135,7 +196,6 @@ body > footer { display: none; }
   #game-screen[id] .trial-timer { grid-column:2; grid-row:1; width: min(65%,185px); justify-self:end; }
   #game-screen[id] .phone { grid-column:2; grid-row:3; }
   #game-screen[id] .developer-panel { grid-column:2; grid-row:4; }
-  #game-screen #mobile-back,#mobile-terminal { display:none; }
   #game-screen[id] .brand { display:none; }
   #game-screen[id] .game-menu { width:calc(var(--pane-width) - 2 * var(--edge)); justify-content:space-evenly; margin:0 auto 0 0; gap: 4px; }
   #game-screen[id] .game-menu .menu-art-btn { width:clamp(44px,calc((var(--pane-width) - 48px) / 5),64px); }

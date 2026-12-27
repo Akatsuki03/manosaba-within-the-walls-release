@@ -550,6 +550,11 @@ function renderActionSuggestions(view) {
   }
 }
 function supportedProcedure(view) { return ['case-1', 'case-1-execution-test'].includes(view?.scenarioId) || ['causal', 'case-one'].includes(view?.procedureKind); }
+// Only the ballot and verdict controls live inside the mobile dialog. All other modals still block them.
+function phoneDialogBlocked() {
+  const open = document.querySelector?.('dialog[open]');
+  return open?.id === 'mobile-phone-dialog' ? !!document.querySelector('dialog[open]:not(#mobile-phone-dialog)') : !!open;
+}
 function renderCaseUI(view) {
   const active = supportedProcedure(view);
   // Public testimony can also be delivered by an ordinary @3 saved game,
@@ -1336,7 +1341,7 @@ function submitAction(bookAction, { newAttemptOf, recoverScene = false, playerCo
     || (typeof trialOpeningUI !== 'undefined' && trialOpeningUI?.active)
     || (typeof screenTransitionUI !== 'undefined' && screenTransitionUI?.active)
     || state.agentRuntime?.operation === 'regenerate' || (state.phoneState === 'execution_ready' && supportedProcedure(state))
-    || (phoneBallot && document.querySelector?.('dialog[open]'))) return false;
+    || (phoneBallot && phoneDialogBlocked())) return false;
   const structured = Boolean(playerControl);
   const structuredRetry = structured && playerControl === pendingAction && playerControl.version === 2;
   if (structured && pendingAction && !structuredRetry) {
@@ -1972,7 +1977,7 @@ phoneBallotUI = mountPhoneBallot({
     || state?.agentRuntime?.operation === 'regenerate'
     || (typeof trialOpeningUI !== 'undefined' && trialOpeningUI?.active)
     || (typeof screenTransitionUI !== 'undefined' && screenTransitionUI?.active)
-    || !!document.querySelector?.('dialog[open]'),
+    || phoneDialogBlocked(),
   confirm: command => {
     if (!state || !phoneBallotChoices(state, supportedProcedure).some(choice => choice.command === command)) return false;
     const composerOriginal = $('action').value;
@@ -2378,7 +2383,7 @@ function mountCaseExecutionUI() {
     onConfirm: submitConfirmation,
   });
   function sync() {
-    open.disabled = locked() || submitting || needsRefresh || !ready(state) || !!document.querySelector('dialog[open]');
+    open.disabled = locked() || submitting || needsRefresh || !ready(state) || phoneDialogBlocked();
     $('case-execution-open-label').textContent = submitting ? '正在提交确认…' : needsRefresh ? '请先核对当前进度' : pending ? '处刑 · 核对并续接' : '处刑 · 核对判决';
     confirm.disabled = locked() || submitting || needsRefresh || !currentConfirmation();
     refresh.hidden = !needsRefresh;
@@ -2405,7 +2410,7 @@ function mountCaseExecutionUI() {
     sync();
   }
   open.addEventListener('click', () => {
-    if (locked() || submitting || needsRefresh || !ready(state) || document.querySelector('dialog[open]')) return;
+    if (locked() || submitting || needsRefresh || !ready(state) || phoneDialogBlocked()) return;
     confirmation = { verdictId: state.execution.verdictId, expectedGeneration: state.generation,
       expectedRevision: state.revision, targets: targetSignature(state) };
     dialog.setAttribute('aria-label', pending ? '续接同一次处刑命令' : '处刑确认');

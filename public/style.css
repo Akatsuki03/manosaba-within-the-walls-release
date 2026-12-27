@@ -1995,13 +1995,13 @@ dialog::backdrop {
   backdrop-filter: blur(6px);
 }
 
-dialog:not(#options-dialog):not(#witchbook-dialog):not(#history-dialog):not(#dice-dialog) h2 {
+dialog:where(:not(#mobile-phone-dialog)):not(#options-dialog):not(#witchbook-dialog):not(#history-dialog):not(#dice-dialog) h2 {
   font-size: 20px;
   font-weight: 400;
   margin: 0 0 15px;
 }
 
-dialog:not(#options-dialog):not(#witchbook-dialog):not(#history-dialog):not(#dice-dialog) p {
+dialog:where(:not(#mobile-phone-dialog)):not(#options-dialog):not(#witchbook-dialog):not(#history-dialog):not(#dice-dialog) p {
   font-size: 12px;
   line-height: 1.9;
   color: #bcaac7;

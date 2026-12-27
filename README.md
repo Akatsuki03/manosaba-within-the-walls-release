@@ -17,14 +17,16 @@
 
 *目前游戏处于实验版本，已经可以体验日常互动、部分案件流程、随时存读档与行动回溯，但还不是一个无所不能的完全自主世界。*
 
-### [下载 v0.2.0 · Windows 与 Android](https://github.com/Akatsuki03/manosaba-within-the-walls-release/releases/tag/v0.2.0)
+### [下载 v0.2.1 · Windows 与 Android](https://github.com/Akatsuki03/manosaba-within-the-walls-release/releases/tag/v0.2.1)
 
-- **Android**：下载 `Manosaba-Within-the-Walls-v0.2.0-Android.apk`，在手机或平板安装。支持 Android 9+ 的 arm64-v8a / x86_64，请保持 Android System WebView 为当前版本。引擎与素材已内置，无须 Termux、另装 Node.js 或让电脑保持开机。首次启动会在设备内校验并展开资源，建议预留 3 GB 空间。
-- **Windows**：下载 `Manosaba-Within-the-Walls-v0.2.0-Windows.zip`，完整解压至新目录，运行 `开始游戏.cmd`。也可使用下方 Git 方式。
+- **Android**：下载 `Manosaba-Within-the-Walls-v0.2.1-Android.apk`，在手机或平板安装。支持 Android 9+ 的 arm64-v8a / x86_64，请保持 Android System WebView 为当前版本。引擎与素材已内置，无须 Termux、另装 Node.js 或让电脑保持开机。首次启动会在设备内校验并展开资源，建议预留 3 GB 空间。
+- **Windows**：下载 `Manosaba-Within-the-Walls-v0.2.1-Windows.zip`，完整解压至新目录，运行 `开始游戏.cmd`。也可使用下方 Git 方式。
 - **本地资料**：两端使用各自的本地存档和模型配置，不自动同步。Android 请用同一签名的新版本直接覆盖安装；卸载或清除应用数据会移除本机资料。请勿将个人存档、密钥、配置文件发到 Issues。
 - **使用模型**：在 Options 中配置自己有权使用的服务。APK 不附送模型或额度；对话与角色演出按你的服务配置联网，可能产生费用。手机里的 localhost 指手机自身。
 
-**触控操作**：竖屏支持收起行动和查看手机；短横屏可上滑查看确认区。平板采用双栏，支持视口分区的折叠屏会避开铰链。触屏回车换行，点按钮才发送；收起和旋转不会主动清空两份草稿。切后台前请保存，系统回收应用后无法恢复未发送的文字。
+**随身手机**：窄屏时，点正文下方「收起行动」右侧的手机图标，手机会从底部弹出。点空白、右上角的 ×、从顶部把手向下滑，或按 Android 返回键收起。开关手机保留阅读位置和两份草稿，不会发送行动。图标出现「待投票」「待确认」时，打开后仍须单独确认。
+
+**触控操作**：短横屏可上滑查看行动栏，手机内的内容也可上下滚动。宽屏平板和展开的双栏折叠屏直接显示手机。触屏回车换行，点按钮才发送。切后台前请保存，系统回收应用后无法恢复未发送的文字。
 
 **v0.2.0 · 说话与行动可以一起提交**
 
